@@ -313,10 +313,10 @@
         '<div class="tx"><p>' + esc(a.text) + '</p><div class="meta">' +
         '<span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' +
         a.fangs.slice(0, 2).map(function (n) { return '<span class="tag ">' + esc(n) + '</span>'; }).join('') +
-        '</div></div>' +
+        '<span class="art-badges">' +
+        (S.fav[a.id] ? '<span class="fav" aria-label="已收藏">★</span>' : '') +
         (stt ? '<span class="st s' + stt + '">' + (stt === 2 ? '已掌握' : '在学') + '</span>' : '') +
-        (S.fav[a.id] ? '<span class="fav">★</span>' : '') +
-        '</a>';
+        '</span></div></div></a>';
     });
     return h;
   }
@@ -1123,7 +1123,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v3.1 · 条文滑动学习版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v3.2 · 条文卡片优化版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 

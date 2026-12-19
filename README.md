@@ -1,6 +1,6 @@
 # 伤寒论修习
 
-一款面向初学者的《伤寒论》与中药学离线学习安卓 App。当前版本 **v3.1**，包名 `com.chuangge.shanghanlun`。
+一款面向初学者的《伤寒论》与中药学离线学习安卓 App。当前版本 **v3.2**，包名 `com.chuangge.shanghanlun`。
 
 ![伤寒论修习](docs/images/app-v3.png)
 
