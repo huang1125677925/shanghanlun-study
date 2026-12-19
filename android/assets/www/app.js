@@ -13,6 +13,7 @@
 
   var SEC_COLOR = ['#b5762c', '#b5762c', '#b5762c', '#b1422b', '#5f7d3a', '#a8862b', '#3f5f8a', '#6a4c93', '#7a6a58', '#7a6a58'];
   var LS = 'shl_state_v2';
+  var currentArticleId = 0;
 
   /* ---------------- utils ---------------- */
   function esc(s) {
@@ -67,6 +68,65 @@
     var m = String(q.ex || '').match(/第\s*(\d{1,3})\s*条/);
     if (m && HUBY[parseInt(m[1], 10)]) return parseInt(m[1], 10);
     return 0;
+  }
+
+  /* 条文手势：纵向滚动优先，只有明确的横向滑动才切换。 */
+  function bindArticleSwipe(id) {
+    var el = document.querySelector('.art-detail');
+    if (!el) return;
+    var g = null;
+    function resetGuide() {
+      var guide = document.getElementById('swipe-guide');
+      var text = document.getElementById('swipe-guide-text');
+      if (guide) guide.classList.remove('ready', 'dragging');
+      if (text) text.textContent = '左右滑动切换条文';
+      el.classList.remove('dragging');
+      el.style.transform = '';
+    }
+    el.addEventListener('touchstart', function (e) {
+      if (e.touches.length !== 1) { g = null; return; }
+      if (e.target.closest('a,button,input,textarea')) { g = null; return; }
+      var t = e.touches[0];
+      g = { x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY, tracking: false };
+    }, { passive: true });
+    el.addEventListener('touchmove', function (e) {
+      if (!g || e.touches.length !== 1) return;
+      var t = e.touches[0];
+      g.lastX = t.clientX; g.lastY = t.clientY;
+      var dx = g.lastX - g.x, dy = g.lastY - g.y;
+      var ax = Math.abs(dx), ay = Math.abs(dy);
+      if (!g.tracking) {
+        if (ay > 12 && ay > ax * 1.1) { g = null; resetGuide(); return; }
+        if (ax > 12 && ax > ay * 1.35) g.tracking = true;
+        else return;
+      }
+      e.preventDefault();
+      el.classList.add('dragging');
+      el.style.transform = 'translateX(' + clamp(dx * .2, -24, 24) + 'px)';
+      var guide = document.getElementById('swipe-guide');
+      var text = document.getElementById('swipe-guide-text');
+      var target = dx < 0 ? id + 1 : id - 1;
+      if (text) text.textContent = target < 1 ? '已经是第一条' : target > 398 ? '已经是最后一条' : (ax >= 60 ? '松开查看第 ' + target + ' 条' : '继续滑动 · 第 ' + target + ' 条');
+      if (guide) {
+        guide.classList.add('dragging');
+        guide.classList.toggle('ready', ax >= 60 && target >= 1 && target <= 398);
+      }
+    }, { passive: false });
+    el.addEventListener('touchend', function (e) {
+      if (!g) return;
+      if (e.changedTouches && e.changedTouches.length) {
+        g.lastX = e.changedTouches[0].clientX; g.lastY = e.changedTouches[0].clientY;
+      }
+      var dx = g.lastX - g.x, dy = g.lastY - g.y;
+      var go = g.tracking && Math.abs(dx) >= 60 && Math.abs(dx) > Math.abs(dy) * 1.35;
+      var target = dx < 0 ? id + 1 : id - 1;
+      g = null; resetGuide();
+      if (!go) return;
+      if (target < 1) { toast('已经是第 1 条'); return; }
+      if (target > 398) { toast('已经是第 398 条'); return; }
+      location.hash = '#/read/' + target;
+    }, { passive: true });
+    el.addEventListener('touchcancel', function () { g = null; resetGuide(); }, { passive: true });
   }
 
   /* ---------------- state ---------------- */
@@ -302,6 +362,7 @@
     }
     h += '</div>';
 
+    h += '<div class="article-swipe-guide" id="swipe-guide"><span>‹ 上一条</span><b id="swipe-guide-text">左右滑动切换条文</b><span>下一条 ›</span></div>';
     h += huCard(id);
     if (a.note) {
       h += '<div class="note-card"><div class="label">初学者导读</div><p>' + esc(a.note) + '</p></div>';
@@ -542,7 +603,7 @@
     return '<div class="card"><div class="card-title">怎么用这个应用</div><ol class="steps">' +
       '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
-      '<li><b>读原文做标注</b>　每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
+      '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页：组成、煎服法、相关原文、同类方比较。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
@@ -1062,7 +1123,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v3.0 · 胡希恕条文解读版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v3.1 · 条文滑动学习版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1131,7 +1192,17 @@
     else if (root === 'search') { html = viewSearch(); }
     else { html = viewHome(); tab = 'home'; }
 
-    document.getElementById('view').innerHTML = html;
+    var viewEl = document.getElementById('view');
+    viewEl.innerHTML = html;
+    var articleId = root === 'read' && parts[1] ? parseInt(parts[1], 10) : 0;
+    var direction = articleId && currentArticleId && articleId !== currentArticleId ? (articleId > currentArticleId ? 'swipe-next' : 'swipe-prev') : '';
+    viewEl.classList.remove('swipe-next', 'swipe-prev');
+    if (direction) {
+      void viewEl.offsetWidth;
+      viewEl.classList.add(direction);
+    }
+    currentArticleId = articleId;
+    if (articleId) bindArticleSwipe(articleId);
     setActiveTab(tab);
     if (tab === 'read' && !parts[1]) {
       var rc = document.getElementById('read-count');
@@ -1151,7 +1222,9 @@
       document.getElementById('view').innerHTML = viewQuizRun();
       window.scrollTo(0, y);
     } else if (parts[0] === 'read' && parts[1]) {
-      document.getElementById('view').innerHTML = viewArticle(parseInt(parts[1], 10));
+      var articleId = parseInt(parts[1], 10);
+      document.getElementById('view').innerHTML = viewArticle(articleId);
+      bindArticleSwipe(articleId);
       window.scrollTo(0, y);
     } else if (parts[0] === 'fang' && parts[1] !== undefined) {
       document.getElementById('view').innerHTML = viewFangDetail(parseInt(parts[1], 10));
