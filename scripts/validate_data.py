@@ -83,9 +83,46 @@ assert 'class GLTFLoader extends THREE.Loader' in (WWW / 'GLTFLoader.js').read_t
 
 # --- app/www must be byte-identical to android/assets/www ---
 assets = ['index.html', 'style.css', 'app.js', 'data.js', 'jingluo_data.js',
-          'jingluo_model.js', 'jingluo_ui.js', 'three.min.js', 'GLTFLoader.js']
+          'jingluo_model.js', 'jingluo_ui.js', 'three.min.js', 'GLTFLoader.js', 'pulse_data.js', 'pulse_ui.js']
 for name in assets:
     a, b = WWW / name, ANDROID / name
     assert a.exists() and b.exists(), name
     assert a.read_bytes() == b.read_bytes(), f'App and Android assets out of sync: {name}'
-print('Dataset validation passed: 398 articles, 398 notes, 113 formulas, 150 herbs, 14 meridians, 362 acupoints.')
+print('Core datasets passed: 398 articles, 398 notes, 113 formulas, 150 herbs, 14 meridians, 362 acupoints.')
+
+# 脉诊学习：完整分类、人工条文索引与生成产物同步。
+pulse_source = json.loads((ROOT / 'build/pulse_sources.json').read_text())
+pulses = pulse_source['pulses']
+pulse_ids = [p['id'] for p in pulses]
+article_ids = {a['id'] for a in data['articles']}
+assert len(pulses) == 28 and len(set(pulse_ids)) == 28, "脉诊必须包含28个不重复脉象"
+assert len(pulse_source['elements']) == 8, "脉诊八要素不完整"
+assert len(pulse_source['methods']) == 6, "诊脉方法应为6讲"
+assert len(pulse_source['compares']) == 10, "类脉鉴别应为10组"
+assert len(pulse_source['compounds']) == 12, "相兼脉应为12组"
+category_ids = [x for c in pulse_source['categories'] for x in c['pulses']]
+assert sorted(category_ids) == sorted(pulse_ids), "六大类必须完整且无重复地覆盖28脉"
+for pulse in pulses:
+    for key in ('name', 'feature', 'main', 'mechanism', 'skill', 'els'):
+        assert pulse.get(key), f"脉象字段缺失: {pulse['id']} / {key}"
+    assert set(pulse.get('compare', [])) <= set(pulse_ids), f"类脉引用无效: {pulse['id']}"
+    assert set(pulse.get('arts', [])) <= article_ids, f"脉诊条号无效: {pulse['id']}"
+by_pulse = {p['id']: p for p in pulses}
+for pid, ids in {'duan': [211], 'dong': [134], 'jie': [177, 178], 'dai': [177, 178], 'xian': [265], 'xi': [281], 'wei': [281]}.items():
+    assert all(x in by_pulse[pid]['arts'] for x in ids), f"重点脉证直链缺失: {pid}"
+expected_pulse_articles = [a['id'] for a in data['articles'] if '脉' in a['text']]
+assert len(expected_pulse_articles) == 150, "含脉原文总数应为150"
+for group in ('methods', 'compares', 'compounds', 'six'):
+    for item in pulse_source[group]:
+        assert set(item.get('arts', [])) <= article_ids, f"脉诊{group}条号无效"
+        assert set(item.get('pulses', [])) <= set(pulse_ids), f"脉诊{group}脉名引用无效"
+pulse_js = (WWW / 'pulse_data.js').read_text()
+pm = re.search(r'window\.PULSE_DATA\s*=\s*(\{.*\});\s*$', pulse_js, re.S)
+assert pm, "pulse_data.js 格式无效"
+generated_pulse = json.loads(pm.group(1))
+expected_pulse_source = dict(pulse_source)
+expected_pulse_source['articleIds'] = expected_pulse_articles
+assert generated_pulse == expected_pulse_source, "pulse_data.js 与内容源或原文索引不同步"
+for f in ('pulse_data.js', 'pulse_ui.js'):
+    assert (WWW / f).is_file(), f"脉诊资源缺失: {f}"
+print('Pulse dataset passed: 28 pulses, 6 methods, 10 comparisons, 12 compounds, 150 articles.')

@@ -136,6 +136,7 @@
     cloze: { total: 0 },
     herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} },
     fangCompare: { history: [] },
+    pulse: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } },
     jingluo: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } }
   };
   function loadState() {
@@ -159,6 +160,10 @@
       if (!s.jingluo.quiz.history) s.jingluo.quiz.history = [];
       if (!s.fangCompare || typeof s.fangCompare !== 'object') s.fangCompare = { history: [] };
       if (!Array.isArray(s.fangCompare.history)) s.fangCompare.history = [];
+      if (!s.pulse || typeof s.pulse !== 'object') s.pulse = JSON.parse(JSON.stringify(DEFAULT.pulse));
+      ['learn', 'learnAt', 'fav', 'notes'].forEach(function (k) { if (!s.pulse[k] || typeof s.pulse[k] !== 'object') s.pulse[k] = {}; });
+      if (!s.pulse.quiz) s.pulse.quiz = { total: 0, correct: 0, history: [] };
+      if (!Array.isArray(s.pulse.quiz.history)) s.pulse.quiz.history = [];
       return s;
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
   }
@@ -167,7 +172,7 @@
   function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { } }
   function record() {
     var t = todayStr();
-    if (!S.checkin[t]) S.checkin[t] = { learn: 0, cloze: 0, quiz: 0, herb: 0, jl: 0, jlq: 0 };
+    if (!S.checkin[t]) S.checkin[t] = { learn: 0, cloze: 0, quiz: 0, herb: 0, jl: 0, jlq: 0, mai: 0, maiq: 0 };
     if (S.checkin[t].herb === undefined) S.checkin[t].herb = 0;
     if (S.checkin[t].jl === undefined) S.checkin[t].jl = 0;
     if (S.checkin[t].jlq === undefined) S.checkin[t].jlq = 0;
@@ -186,7 +191,7 @@
   function favCount() { return Object.keys(S.fav).length; }
   function streak() {
     var n = 0, d = todayStr();
-    function dayAct(a) { return a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) + (a.jl || 0) + (a.jlq || 0) : 0; }
+    function dayAct(a) { return a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) + (a.jl || 0) + (a.jlq || 0) + (a.mai || 0) + (a.maiq || 0) : 0; }
     var act0 = dayAct(S.checkin[d]) > 0;
     if (!act0) d = addDays(d, -1);
     while (true) {
@@ -331,6 +336,10 @@
     h += '<div class="sec-head"><h2>经络穴位</h2><a href="#/meridian">3D · 大成选读 ›</a></div>' +
       '<a class="jl-home-entry" href="#/meridian"><span class="jl-home-3d">3D</span><span class="grow"><b>三维经络与穴位</b><small>362 经穴 · 十四经脉 · 《针灸大成》辅助讲解 · 已学 ' + jlLearned + '/362</small></span><em>›</em></a>';
 
+    var pulseStats = window.Pulse ? Pulse.stats() : { learned: 0, methods: 0 };
+    h += '<div class="sec-head"><h2>脉诊学习</h2><a href="#/pulse">28 脉 · 条文联动 ›</a></div>' +
+      '<a class="jl-home-entry pulse-home-link" href="#/pulse"><span class="jl-home-3d">脉</span><span class="grow"><b>从八要素读懂二十八脉</b><small>诊脉 6 讲 · 类脉鉴别 · 六经与相兼脉 · 已学 ' + pulseStats.learned + '/28</small></span><em>›</em></a>';
+
     // liujing quick
     h += '<div class="sec-head"><h2>六经总览</h2><a href="#/sys/liujing">提纲 · 病机 · 主方 ›</a></div><div class="lj-mini">';
     D.liujing.forEach(function (l) {
@@ -424,6 +433,7 @@
     h += '</div>';
 
     h += '<div class="article-swipe-guide" id="swipe-guide"><span>‹ 上一条</span><b id="swipe-guide-text">左右滑动切换条文</b><span>下一条 ›</span></div>';
+    if (window.Pulse) h += Pulse.articleCard(id);
     h += huCard(id);
     if (a.note) {
       h += '<div class="note-card"><div class="label">初学者导读</div><p>' + esc(a.note) + '</p></div>';
@@ -819,12 +829,14 @@
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
+      '<li><b>学脉诊联条文</b>　底部点「脉诊」：先学诊脉 6 讲，再按六大类学二十八脉；每脉附指下要素、主病学习、机理、诊察技巧和类脉鉴别。条文中的“脉诊联动”可反向进入脉象卡。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
-      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
+      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、脉诊、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
       '<div class="card"><div class="card-title">经络模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">经络穴位模块为 v4.0 新增。国标定位据 GB/T 12346-2021《经穴名称与定位》（362 经穴，含印堂）；古籍原文据明·杨继洲《针灸大成》（公版古籍，WikiTCM 整理本转简体）；现代主治关键词参考《Chinese Acupuncture and Moxibustion》1999 经 TARA 整理；三维穴位坐标、经线与简化皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）/ BodyParts3D（CC BY-SA 2.1 Japan）。3D 展示仅为学习示意，存在简化与近似。</p></div>' +
+      '<div class="card"><div class="card-title">脉诊模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">脉诊操作要点参照现行 GB/T 40665.4—2021《中医四诊操作规范 第4部分：切诊》作学习性编排；二十八脉与类脉内容结合《脉经》《濒湖脉学》等传统文献整理。条文索引覆盖当前 398 条中 150 条含“脉”原文，单脉直链采用人工校订；未直接出现的脉名会明确标注，不以其他条文冒充引用。</p></div>' +
       '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
-      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
+      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。脉诊不得据单一脉名自我诊断、预测疾病或选方；明显不适、胸痛、晕厥、持续心悸或其他急重症表现应及时就医。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
   }
 
   /* =====================================================
@@ -1005,7 +1017,7 @@
   /* ---------- search ---------- */
   function viewSearch() {
     renderTopbar('搜索', { back: '#/home' });
-    return '<div class="search-box"><span class="ic">⌕</span><input id="search-input" placeholder="搜条文、方剂、药材、术语…" value="' + esc(ui.searchQ) + '" oninput="App.doSearch(this.value)"></div><div id="search-res">' + renderSearchResults() + '</div>';
+    return '<div class="search-box"><span class="ic">⌕</span><input id="search-input" placeholder="搜条文、方剂、药材、脉象、术语…" value="' + esc(ui.searchQ) + '" oninput="App.doSearch(this.value)"></div><div id="search-res">' + renderSearchResults() + '</div>';
   }
   function renderSearchResults() {
     var q = ui.searchQ.trim();
@@ -1014,8 +1026,9 @@
     var fangs = D.formulas.filter(function (f) { return (f.name + ' ' + f.eff + ' ' + f.zheng + ' ' + f.herbs.map(function (x) { return x.name; }).join(' ')).indexOf(q) >= 0; });
     var gl = D.glossary.filter(function (g) { return (g[1] + g[2]).indexOf(q) >= 0; });
     var herbs = D.herbs.filter(function (x) { return (x.name + ' ' + x.aliases.join(' ') + ' ' + x.nature + ' ' + x.meridian + ' ' + x.efficacy + ' ' + x.indications).indexOf(q) >= 0; });
-    var h = '';
-    if (!arts.length && !fangs.length && !gl.length && !herbs.length) return '<div class="empty"><b>没有找到相关内容</b>试试更短的关键词</div>';
+    var pulseHtml = window.Pulse && Pulse.searchResults ? Pulse.searchResults(q) : '';
+    var h = pulseHtml;
+    if (!arts.length && !fangs.length && !gl.length && !herbs.length && !pulseHtml) return '<div class="empty"><b>没有找到相关内容</b>试试更短的关键词</div>';
     if (herbs.length) {
       h += '<div class="sec-head"><h2>药材 ' + herbs.length + '</h2></div>';
       herbs.slice(0, 12).forEach(function (x) { h += herbItem(x); });
@@ -1206,6 +1219,8 @@
   function viewQuizHub() {
     renderTopbar('练习', { right: '学而时习' });
     var acc = accuracy();
+    var pst = window.Pulse ? Pulse.stats() : { learned: 0, mastered: 0, favs: 0, methods: 0 }, pulseS = S.pulse || { notes: {}, quiz: {} };
+    var pulseNotes = Object.keys(pulseS.notes || {}).filter(function (k) { return pulseS.notes[k] && pulseS.notes[k].trim(); }).length;
     var h = '';
     h += '<div class="stats-grid"><div class="stat"><b>' + S.quiz.total + '</b><span>累计答题</span></div><div class="stat"><b>' + (S.quiz.total ? acc + '%' : '—') + '</b><span>正确率</span></div><div class="stat"><b>' + S.quiz.wrong.length + '</b><span>错题本</span></div></div>';
     h += '<div class="card"><div class="card-title">随机测验 · 10 题</div><div class="small muted" style="margin-bottom:10px">综合题库：人工编写的辨证题 + 由原文与方剂自动生成的方证题、组成题、归篇题。</div><button class="btn block" onclick="App.startQuiz(\'random\')">开始随机测验</button></div>';
@@ -1291,6 +1306,8 @@
     var jl = S.jingluo || { learn: {}, fav: {}, notes: {} }, jlLearned = 0, jlMastered = 0, jlNotes = 0, jlFav = Object.keys(jl.fav || {}).length;
     Object.keys(jl.learn || {}).forEach(function (k) { if (jl.learn[k] > 0) jlLearned++; if (jl.learn[k] == 2) jlMastered++; });
     Object.keys(jl.notes || {}).forEach(function (k) { if (jl.notes[k] && jl.notes[k].trim()) jlNotes++; });
+    var pst = window.Pulse ? Pulse.stats() : { learned: 0, mastered: 0, favs: 0, methods: 0 }, pulseS = S.pulse || { notes: {}, quiz: {} };
+    var pulseNotes = Object.keys(pulseS.notes || {}).filter(function (k) { return pulseS.notes[k] && pulseS.notes[k].trim(); }).length;
     var h = '';
     h += '<div class="stats-grid"><div class="stat"><b>' + learned + '</b><span>已学条文 / 398</span></div><div class="stat"><b>' + mastered + '</b><span>已掌握</span></div><div class="stat"><b>' + streak() + '</b><span>连续打卡</span></div></div>';
 
@@ -1303,7 +1320,7 @@
     for (var i = 0; i < 84; i++) {
       var ds = addDays(startD, i);
       var a = S.checkin[ds];
-      var v = a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) + (a.jl || 0) + (a.jlq || 0) : 0;
+      var v = a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) + (a.jl || 0) + (a.jlq || 0) + (a.mai || 0) + (a.maiq || 0) : 0;
       var lv = v === 0 ? '' : v < 3 ? 'l1' : v < 8 ? 'l2' : v < 16 ? 'l3' : 'l4';
       cells += '<i class="' + lv + '" title="' + ds + ' 活动 ' + v + '"></i>';
     }
@@ -1318,10 +1335,15 @@
       '<div class="list-link"><span>收藏药材</span><span class="r">' + Object.keys(S.herb.fav).length + ' 味</span></div>' +
       '<div class="list-link"><span>经络穴位进度</span><span class="r">' + jlLearned + ' 已学 · ' + jlMastered + ' 掌握 / 362</span></div>' +
       '<div class="list-link"><span>经络收藏 · 笔记</span><span class="r">' + jlFav + ' 穴 · ' + jlNotes + ' 条</span></div>' +
-      '<div class="list-link"><span>已写笔记</span><span class="r">' + (Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).length + Object.keys(S.herb.notes).filter(function (k) { return S.herb.notes[k] && S.herb.notes[k].trim(); }).length + jlNotes) + ' 条</span></div></div>' +
+      '<div class="list-link"><span>脉诊学习</span><span class="r">' + pst.learned + ' 已学 · ' + pst.mastered + ' 掌握 / 28</span></div>' +
+      '<div class="list-link"><span>诊脉方法 · 自测</span><span class="r">' + pst.methods + ' / 6 讲 · ' + ((pulseS.quiz && pulseS.quiz.total) ? Math.round(pulseS.quiz.correct * 100 / pulseS.quiz.total) + '%' : '未测') + '</span></div>' +
+      '<div class="list-link"><span>已写笔记</span><span class="r">' + (Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).length + Object.keys(S.herb.notes).filter(function (k) { return S.herb.notes[k] && S.herb.notes[k].trim(); }).length + jlNotes + pulseNotes) + ' 条</span></div></div>' +
       '<div class="card"><div class="card-title">经络穴位</div><div class="row"><span class="small muted" style="width:64px">已学</span><div class="grow"><div class="bar"><i style="width:' + (jlLearned / 362 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(jlLearned / 362 * 100) + '%</span></div>' +
       '<div class="row" style="margin-top:6px"><span class="small muted" style="width:64px">已掌握</span><div class="grow"><div class="bar red"><i style="width:' + (jlMastered / 362 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(jlMastered / 362 * 100) + '%</span></div>' +
-      '<div class="jl-more-link" style="margin-top:10px"><a href="#/meridian">进入经络穴位模块 ›</a> <a href="#/meridian/points?scope=fav">我的收藏穴 ›</a></div></div>';
+      '<div class="jl-more-link" style="margin-top:10px"><a href="#/meridian">进入经络穴位模块 ›</a> <a href="#/meridian/points?scope=fav">我的收藏穴 ›</a></div></div>' +
+      '<div class="card"><div class="card-title">脉诊学习</div><div class="row"><span class="small muted" style="width:64px">已学</span><div class="grow"><div class="bar"><i style="width:' + (pst.learned / 28 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(pst.learned / 28 * 100) + '%</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="small muted" style="width:64px">已掌握</span><div class="grow"><div class="bar red"><i style="width:' + (pst.mastered / 28 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(pst.mastered / 28 * 100) + '%</span></div>' +
+      '<div class="jl-more-link" style="margin-top:10px"><a href="#/pulse">进入脉诊学习 ›</a> <a href="#/pulse/pulses?scope=fav">我的收藏脉 ›</a> <a href="#/pulse/quiz">脉诊自测 ›</a></div></div>';
 
     // notes
     var noteIds = Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).sort(function (x, y) { return y - x; });
@@ -1343,6 +1365,13 @@
         return '<a class="rel-art" href="#/meridian/point/' + encodeURIComponent(code) + '"><span class="rn">' + esc(p.n) + ' ' + esc(code) + '</span><span class="rt">' + esc(jl.notes[code]) + '</span></a>';
       }).join('') + '</div>';
     }
+    var pulseNoteIds = Object.keys(pulseS.notes || {}).filter(function (k) { return pulseS.notes[k] && pulseS.notes[k].trim(); });
+    if (pulseNoteIds.length && window.PULSE_DATA) {
+      h += '<div class="card"><div class="card-title">脉诊笔记</div>' + pulseNoteIds.slice(0, 8).map(function (id) {
+        var p = PULSE_DATA.pulses.filter(function (x) { return x.id === id; })[0]; if (!p) return '';
+        return '<a class="rel-art" href="#/pulse/pulse/' + id + '"><span class="rn">' + esc(p.name) + '</span><span class="rt">' + esc(pulseS.notes[id]) + '</span></a>';
+      }).join('') + '</div>';
+    }
     var favIds = Object.keys(S.fav).sort(function (x, y) { return y - x; });
     if (favIds.length) {
       h += '<div class="card"><div class="card-title">我的收藏</div>' + favIds.slice(0, 12).map(function (id) {
@@ -1354,7 +1383,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v4.2 · 全局导航优化版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.0 · 脉诊学习版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置；新增脉诊学习模块，包含诊脉方法、二十八脉、类脉鉴别、六经与相兼脉、150 条含脉原文索引和自测。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1429,6 +1458,10 @@
         html = '<div class="empty"><b>经络模块未加载</b><a href="#/home">返回首页</a></div>'; tab = 'meridian';
       }
     }
+    else if (root === 'pulse') {
+      if (window.Pulse) { var pulseView = Pulse.view(parts, qs); html = pulseView.html; tab = 'pulse'; }
+      else { html = '<div class="empty"><b>脉诊模块未加载</b><a href="#/home">返回首页</a></div>'; tab = 'pulse'; }
+    }
     else if (root === 'me') { html = viewMe(); }
     else if (root === 'search') { html = viewSearch(); }
     else { html = viewHome(); tab = 'home'; }
@@ -1465,6 +1498,7 @@
     var y = window.scrollY;
     var raw = location.hash.replace(/^#\/?/, '');
     var parts = raw.split('?')[0].split('/').filter(function (x) { return x !== ''; });
+    if (parts[0] === 'pulse' && window.Pulse) { Pulse.rerender(); return; }
     if (parts[0] === 'meridian' && window.Jingluo && Jingluo.rerenderInPlace) {
       Jingluo.rerenderInPlace();
       return;
@@ -1663,7 +1697,15 @@
   window.SH = {
     getS: function () { return S; }, esc: esc, save: save, record: record, todayStr: todayStr,
     toast: toast, renderTopbar: renderTopbar, rerender: rerenderInPlace, render: render, navBack: navBack,
-    addDays: addDays, diffDays: diffDays, clamp: clamp
+    addDays: addDays, diffDays: diffDays, clamp: clamp,
+    route: function () {
+      var hash = location.hash || '#/home', raw = hash.replace(/^#\/?/, ''), qi = raw.indexOf('?'), q = {};
+      var path = qi >= 0 ? raw.slice(0, qi) : raw;
+      if (qi >= 0) raw.slice(qi + 1).split('&').forEach(function (kv) { var p = kv.split('='); q[p[0]] = decodeURIComponent(p[1] || ''); });
+      return { hash: hash, parts: path.split('/').filter(function (x) { return x; }), q: q };
+    },
+    afterRoute: function (v) { if (v && v.tab) setActiveTab(v.tab); },
+    hitToday: function (kind) { var r = record(); r[kind] = (r[kind] || 0) + 1; save(); }
   };
 
   if (!location.hash && history.replaceState) history.replaceState({ shlNav: 0, shlY: 0 }, '', '#/home');
