@@ -1,0 +1,34 @@
+# Android signing material: never commit
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+
+# APKs, signatures and local release output
+*.apk
+*.idsig
+/应用预览*.png
+dist/
+build/apk/
+build/apk_*/
+build/apk_local/
+
+# Intermediate data and downloaded caches
+build/__pycache__/
+build/herb_cache/
+build/hu_cache/
+build/hu_sources.json
+build/hu_secondary.json
+
+# Python / editor / OS
+__pycache__/
+*.py[cod]
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Local environment files
+.env
+.env.*

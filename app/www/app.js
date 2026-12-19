@@ -1,0 +1,1299 @@
+/* 伤寒论修习 · 应用逻辑（离线单页应用） */
+(function () {
+  'use strict';
+  var D = window.DATA;
+  var ART = {}, SECBY = {}, FID = {}, FBY = {}, HERB = {}, HID = {}, HCAT = {}, HTHEORY = {}, HUBY = {};
+  D.articles.forEach(function (a) { ART[a.id] = a; });
+  (D.huNotes || []).forEach(function (x) { HUBY[x.id] = x; });
+  D.sections.forEach(function (s) { SECBY[s.idx] = s; });
+  D.formulas.forEach(function (f, i) { FID[f.name] = i; FBY[f.name] = f; });
+  D.herbs.forEach(function (h) { HERB[h.name] = h; HID[h.name] = h.id; });
+  D.herbCategories.forEach(function (c) { HCAT[c.id] = c; });
+  D.herbTheory.forEach(function (t) { HTHEORY[t.id] = t; });
+
+  var SEC_COLOR = ['#b5762c', '#b5762c', '#b5762c', '#b1422b', '#5f7d3a', '#a8862b', '#3f5f8a', '#6a4c93', '#7a6a58', '#7a6a58'];
+  var LS = 'shl_state_v2';
+
+  /* ---------------- utils ---------------- */
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function pad(n) { return n < 10 ? '0' + n : '' + n; }
+  function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function todayStr() { return ymd(new Date()); }
+  function parseYmd(s) { var p = String(s).split('-').map(Number); return new Date(p[0], p[1] - 1, p[2]); }
+  function addDays(s, n) { var d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
+  function diffDays(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000); }
+  function shuffle(arr) {
+    var a = arr.slice();
+    for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  function sample(arr, n) { return shuffle(arr).slice(0, n); }
+  function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+  function toast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(t._h); t._h = setTimeout(function () { t.classList.remove('show'); }, 1800);
+  }
+  function clamp(n, a, b) { return Math.max(a, Math.min(b, n)); }
+  function huExcerpt(id, max) {
+    var x = HUBY[id];
+    if (!x) return '';
+    var s = x.summary;
+    if (s.length <= max) return s;
+    var cut = s.slice(0, max);
+    var p = Math.max(cut.lastIndexOf('。'), cut.lastIndexOf('；'));
+    if (p > max * .55) cut = cut.slice(0, p + 1);
+    return cut + '…';
+  }
+  function huCard(id) {
+    var x = HUBY[id];
+    if (!x) return '';
+    var limited = /讲稿未展开|讲稿缺略|仅录/.test(x.summary);
+    return '<section class="hu-card"><div class="hu-head"><span class="hu-seal">胡</span><div class="grow"><b>胡希恕解读</b><span>六经八纲 · 方证辨证</span></div><em>学习精编</em></div>' +
+      '<p>' + esc(x.summary) + '</p>' +
+      (x.points && x.points.length ? '<div class="hu-points">' + x.points.map(function (p) { return '<span>' + esc(p) + '</span>'; }).join('') + '</div>' : '') +
+      '<div class="hu-foot">' + (limited ? '原讲稿有缺略处，已明确标注；' : '') + '依据公开讲稿压缩整理，非逐字原话。<a href="' + esc(x.url) + '" target="_blank" rel="noopener">查看讲稿来源 ↗</a></div></section>';
+  }
+  function huInline(id, max) {
+    var x = HUBY[id];
+    if (!x) return '';
+    return '<div class="hu-inline"><b>胡老解读</b><span>' + esc(huExcerpt(id, max || 86)) + '</span><a href="#/read/' + id + '">读全文 ›</a></div>';
+  }
+  function questionArticle(q) {
+    var m = String(q.ex || '').match(/第\s*(\d{1,3})\s*条/);
+    if (m && HUBY[parseInt(m[1], 10)]) return parseInt(m[1], 10);
+    return 0;
+  }
+
+  /* ---------------- state ---------------- */
+  var DEFAULT = {
+    start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {}, checkin: {},
+    quiz: { total: 0, correct: 0, wrong: [], history: [] },
+    cloze: { total: 0 },
+    herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} }
+  };
+  function loadState() {
+    try {
+      var raw = localStorage.getItem(LS);
+      if (!raw) return JSON.parse(JSON.stringify(DEFAULT));
+      var s = JSON.parse(raw);
+      for (var k in DEFAULT) if (!(k in s)) s[k] = JSON.parse(JSON.stringify(DEFAULT[k]));
+      if (!s.quiz) s.quiz = JSON.parse(JSON.stringify(DEFAULT.quiz));
+      if (!s.quiz.wrong) s.quiz.wrong = [];
+      if (!s.quiz.history) s.quiz.history = [];
+      if (!s.herb) s.herb = JSON.parse(JSON.stringify(DEFAULT.herb));
+      ['start', 'learn', 'learnAt', 'fav', 'notes'].forEach(function (k) {
+        if (s.herb[k] === undefined) s.herb[k] = JSON.parse(JSON.stringify(DEFAULT.herb[k]));
+      });
+      return s;
+    } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
+  }
+  var S = loadState();
+  save();
+  function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { } }
+  function record() {
+    var t = todayStr();
+    if (!S.checkin[t]) S.checkin[t] = { learn: 0, cloze: 0, quiz: 0, herb: 0 };
+    if (S.checkin[t].herb === undefined) S.checkin[t].herb = 0;
+    return S.checkin[t];
+  }
+  function currentDay() {
+    var d = diffDays(S.start, todayStr()) + 1;
+    return clamp(d, 1, 84);
+  }
+  function herbDay() { return clamp(diffDays(S.herb.start, todayStr()) + 1, 1, 56); }
+  function herbLearnedCount() { var n = 0; for (var k in S.herb.learn) if (S.herb.learn[k] > 0) n++; return n; }
+  function herbMasteredCount() { var n = 0; for (var k in S.herb.learn) if (S.herb.learn[k] == 2) n++; return n; }
+  function herbLink(name) { return '#/herb/detail/' + encodeURIComponent(name); }
+  function learnedCount() { var n = 0; for (var k in S.learn) if (S.learn[k] > 0) n++; return n; }
+  function masteredCount() { var n = 0; for (var k in S.learn) if (S.learn[k] == 2) n++; return n; }
+  function favCount() { return Object.keys(S.fav).length; }
+  function streak() {
+    var n = 0, d = todayStr();
+    var act0 = S.checkin[d] && (S.checkin[d].learn + S.checkin[d].cloze + S.checkin[d].quiz + (S.checkin[d].herb || 0)) > 0;
+    if (!act0) d = addDays(d, -1);
+    while (true) {
+      var a = S.checkin[d];
+      if (a && (a.learn + a.cloze + a.quiz + (a.herb || 0)) > 0) { n++; d = addDays(d, -1); } else break;
+    }
+    return n;
+  }
+  function accuracy() {
+    if (!S.quiz.total) return 0;
+    return Math.round(S.quiz.correct / S.quiz.total * 100);
+  }
+
+  /* ---------------- ui state ---------------- */
+  var ui = {
+    readSec: 'all', readQ: '', readStatus: 'all',
+    fangGroup: 'all', fangQ: '',
+    glossaryQ: '', searchQ: '',
+    herbCat: 'all', herbQ: '', herbScope: 'all',
+    quiz: null, cloze: null
+  };
+
+  /* =====================================================
+     VIEWS
+     ===================================================== */
+
+  function renderTopbar(title, opts) {
+    opts = opts || {};
+    var tb = document.getElementById('topbar');
+    var html = '';
+    if (opts.back) html += '<a class="back" href="' + opts.back + '" aria-label="返回">‹</a>';
+    else html += '<span class="seal">伤</span>';
+    html += '<span class="tb-title">' + esc(title) + '</span>';
+    if (opts.right) html += '<span class="tb-sub">' + opts.right + '</span>';
+    tb.innerHTML = html;
+  }
+
+  /* ---------- home ---------- */
+  function viewHome() {
+    renderTopbar('伤寒论修习', { right: '<a href="#/search" style="color:var(--ink2);font-size:13px;letter-spacing:.04em">⌕ 搜索</a>' });
+    var day = currentDay();
+    var dp = D.days[day - 1];
+    var week = D.plan[dp.week - 1];
+    var learned = learnedCount(), mastered = masteredCount(), st = streak();
+    var p = learned / 398;
+    var ring = '<svg width="64" height="64" viewBox="0 0 64 64">' +
+      '<circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,246,225,.18)" stroke-width="5"/>' +
+      '<circle cx="32" cy="32" r="26" fill="none" stroke="#ecc98d" stroke-width="5" stroke-linecap="round" stroke-dasharray="' + (p * 163.36).toFixed(1) + ' 163.36" transform="rotate(-90 32 32)"/>' +
+      '<text x="32" y="37" text-anchor="middle" fill="#f7e9cd" font-size="14" font-family="serif" font-weight="700">' + Math.round(p * 100) + '%</text></svg>';
+
+    var h = '';
+    h += '<div class="hero"><div class="h-top"><div>' +
+      '<div class="h-day">第 ' + day + ' 天<small>/ 84 天</small></div>' +
+      '<div class="h-week">第 ' + week.week + ' 周 · ' + esc(week.title) + '</div></div>' +
+      '<div class="h-ring">' + ring + '</div></div>' +
+      '<div class="h-stats"><div><b>' + learned + '</b>已学条文</div><div><b>' + mastered + '</b>已掌握</div><div><b>' + st + '</b>连续打卡</div></div></div>';
+
+    // tasks
+    var a = record();
+    var learnDone, learnTitle, learnSub, learnBtn, learnAct;
+    if (dp.intro) {
+      learnDone = (a.learn > 0) || learned > 0;
+      learnTitle = '入门 · 建立六经总图'; learnSub = '先读「六经辨证」与「学习方法」，再开始读原文';
+      learnBtn = '去阅读'; learnAct = 'App.introGo()';
+    } else if (dp.review) {
+      learnDone = (a.quiz >= 10);
+      learnTitle = '综合复习 · 错题回看'; learnSub = '回看错题本，重做一组随机测验';
+      learnBtn = '去复习'; learnAct = "location.hash='#/quiz'";
+    } else {
+      var arts = dp.arts;
+      var doneN = arts.filter(function (id) { return (S.learn[id] || 0) >= 1; }).length;
+      learnDone = doneN === arts.length;
+      var nextId = arts.filter(function (id) { return !(S.learn[id] > 0); })[0] || arts[0];
+      learnTitle = '新学 第 ' + arts[0] + '–' + arts[arts.length - 1] + ' 条（' + arts.length + ' 条）';
+      learnSub = '第 ' + week.week + ' 周 · ' + week.title + ' · 已学 ' + doneN + '/' + arts.length;
+      learnBtn = '去学习'; learnAct = 'App.goRead(' + nextId + ')';
+    }
+    var clozeDone = (a.cloze || 0) >= 3;
+    var quizDone = (a.quiz || 0) >= 10;
+
+    h += '<div class="card"><div class="card-title">今日修习 <span class="small muted" style="font-weight:400;margin-left:auto">' + todayStr() + '</span></div>';
+    h += '<div class="task ' + (learnDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">' + learnTitle + '</div><div class="t-sub">' + esc(learnSub) + '</div></div><button class="btn sm" onclick="' + learnAct + '">' + (learnDone ? '再看' : learnBtn) + '</button></div>';
+    h += '<div class="task ' + (clozeDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">背诵卡 · 3 张</div><div class="t-sub">六经提纲与核心原文挖空（今日 ' + Math.min(a.cloze || 0, 3) + '/3）</div></div><a class="btn sm ghost" href="#/quiz/cloze">去背诵</a></div>';
+    h += '<div class="task ' + (quizDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">测验 · 10 题</div><div class="t-sub">方证对应、方剂组成、归篇（今日 ' + Math.min(a.quiz || 0, 10) + '/10）</div></div><button class="btn sm" onclick="App.startQuiz(\'random\')">' + (quizDone ? '再练' : '去测验') + '</button></div>';
+    h += '</div>';
+
+    // daily article
+    var seed = parseInt(todayStr().replace(/-/g, ''), 10) || 1;
+    var did = (seed * 37) % 398 + 1;
+    var da = ART[did];
+    h += '<div class="sec-head"><h2>每日一条</h2><a href="#/read/' + did + '">查看详情 ›</a></div>';
+    h += '<a class="daily" href="#/read/' + did + '"><span class="tag red">第 ' + did + ' 条</span><span class="tag">' + esc(SECBY[da.sec].short) + '</span>' +
+      '<div class="q">' + esc(da.text) + '</div>' +
+      (da.fangs.length ? '<div>' + da.fangs.map(function (n) { return '<span class="tag green">' + esc(n) + '</span>'; }).join('') + '</div>' : '<div class="small muted">读原文，试着说出它的辨证眼目</div>') + '</a>';
+    h += huInline(did, 96);
+
+    // liujing quick
+    h += '<div class="sec-head"><h2>六经总览</h2><a href="#/sys/liujing">提纲 · 病机 · 主方 ›</a></div><div class="lj-mini">';
+    D.liujing.forEach(function (l) {
+      h += '<a class="m" href="#/sys/liujing" style="--c:' + l.color + '"><div class="n">' + esc(l.name) + '</div><div class="s">' + esc(l.sub) + '</div><div class="p">' + esc(l.outline) + '</div></a>';
+    });
+    h += '</div>';
+
+    // quick
+    h += '<div class="sec-head"><h2>修习工具</h2></div><div class="quick">' +
+      '<a href="#/sys/plan"><b>12周</b>学习计划</a>' +
+      '<a href="#/sys/method"><b>方法</b>学习方法论</a>' +
+      '<a href="#/sys/glossary"><b>术语</b>伤寒词典</a>' +
+      '<a href="#/fang"><b>113</b>方剂速查</a>' +
+      '<a href="#/herb"><b>150</b>中药学课程</a>' +
+      '<a href="#/quiz"><b>题库</b>测验与错题</a>' +
+      '<a href="#/sys/about"><b>须知</b>使用说明</a></div>';
+    return h;
+  }
+
+  /* ---------- read list ---------- */
+  function renderReadList() {
+    var q = ui.readQ.trim();
+    var list = D.articles.filter(function (a) {
+      if (ui.readSec !== 'all' && a.sec !== parseInt(ui.readSec, 10)) return false;
+      var stt = S.learn[a.id] || 0;
+      if (ui.readStatus === 'learn' && stt !== 1) return false;
+      if (ui.readStatus === 'mastered' && stt !== 2) return false;
+      if (ui.readStatus === 'fav' && !S.fav[a.id]) return false;
+      if (q) {
+        var hay = a.id + ' ' + a.text + ' ' + a.fangs.join(' ') + ' ' + (a.note || '') + ' ' + (HUBY[a.id] ? HUBY[a.id].summary : '');
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    var h = '';
+    if (!list.length) return '<div class="empty"><b>没有找到条文</b>换个关键词或筛选条件试试</div>';
+    list.forEach(function (a) {
+      var stt = S.learn[a.id] || 0;
+      h += '<a class="art" href="#/read/' + a.id + '">' +
+        '<span class="no" style="--pc:' + SEC_COLOR[a.sec] + '">' + a.id + '</span>' +
+        '<div class="tx"><p>' + esc(a.text) + '</p><div class="meta">' +
+        '<span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' +
+        a.fangs.slice(0, 2).map(function (n) { return '<span class="tag ">' + esc(n) + '</span>'; }).join('') +
+        '</div></div>' +
+        (stt ? '<span class="st s' + stt + '">' + (stt === 2 ? '已掌握' : '在学') + '</span>' : '') +
+        (S.fav[a.id] ? '<span class="fav">★</span>' : '') +
+        '</a>';
+    });
+    return h;
+  }
+  function readCountText() {
+    var n = document.querySelectorAll('#read-list .art').length;
+    return '共 ' + n + ' 条' + (ui.readQ ? ' · 关键词「' + esc(ui.readQ) + '」' : '');
+  }
+  function viewRead() {
+    renderTopbar('原文', { right: '398 条' });
+    var h = '';
+    h += '<div class="search-box"><span class="ic">⌕</span><input id="read-search" placeholder="搜索条文、方剂、关键词…" value="' + esc(ui.readQ) + '" oninput="App.filterRead(this.value)"><span class="small muted" id="read-clear" onclick="App.clearReadQ()" style="display:' + (ui.readQ ? 'inline' : 'none') + '">清除</span></div>';
+    h += '<div class="chips scroll" style="margin-bottom:9px">';
+    h += '<button class="chip ' + (ui.readSec === 'all' ? 'on' : '') + '" onclick="App.setReadSec(\'all\')">全部 398</button>';
+    D.sections.forEach(function (s) {
+      h += '<button class="chip ' + (String(s.idx) === String(ui.readSec) ? 'on' : '') + '" onclick="App.setReadSec(' + s.idx + ')">' + esc(s.short) + '</button>';
+    });
+    h += '</div>';
+    h += '<div class="chips" style="margin-bottom:8px">';
+    [['all', '全部'], ['learn', '在学'], ['mastered', '已掌握'], ['fav', '★ 收藏']].forEach(function (x) {
+      h += '<button class="chip red ' + (ui.readStatus === x[0] ? 'on' : '') + '" onclick="App.setReadStatus(\'' + x[0] + '\')">' + x[1] + '</button>';
+    });
+    h += '</div>';
+    h += '<div id="read-list">' + renderReadList() + '</div>';
+    h += '<div class="small muted" id="read-count" style="margin:-2px 2px 8px"></div>';
+    return h;
+  }
+
+  function viewArticle(id) {
+    var a = ART[id];
+    if (!a) return '<div class="empty"><b>没有这条条文</b></div>';
+    var sec = SECBY[a.sec];
+    renderTopbar('第 ' + id + ' 条', { back: '#/read', right: esc(sec.short) });
+    var stt = S.learn[id] || 0;
+    var h = '<div class="art-detail">';
+    h += '<div class="orig"><div class="no-line"><span class="no" style="color:' + SEC_COLOR[a.sec] + ';border-color:' + SEC_COLOR[a.sec] + '">' + esc(sec.short) + '</span><span class="small muted">' + esc(sec.title) + '</span>' +
+      '<button class="btn sm ghost" style="margin-left:auto;padding:3px 10px" onclick="App.toggleFav(' + id + ')">' + (S.fav[id] ? '★ 已收藏' : '☆ 收藏') + '</button></div>';
+    h += '<div class="txt">' + esc(a.text) + '</div>';
+    if (a.fangs.length) {
+      h += '<div class="fang-links">' + a.fangs.map(function (n) {
+        var fid = FID[n];
+        return fid === undefined ? '<span class="fang-link">' + esc(n) + '</span>' : '<a class="fang-link" href="#/fang/' + fid + '">' + esc(n) + '</a>';
+      }).join('') + '</div>';
+    }
+    h += '</div>';
+
+    h += huCard(id);
+    if (a.note) {
+      h += '<div class="note-card"><div class="label">初学者导读</div><p>' + esc(a.note) + '</p></div>';
+    }
+
+    h += '<div class="card"><div class="card-title">学习状态</div><div class="seg">' +
+      [0, 1, 2].map(function (v) {
+        return '<button class="' + (stt === v ? 'on' : '') + '" onclick="App.setLearn(' + id + ',' + v + ')">' + ['未学', '在学', '已掌握'][v] + '</button>';
+      }).join('') + '</div><div class="small muted" style="margin-top:8px">设为「在学 / 已掌握」会计入今日学习与打卡。</div></div>';
+
+    h += '<div class="card"><div class="card-title">我的笔记</div><textarea class="note-area" id="note-' + id + '" placeholder="写下你的理解、疑问或联想…（自动保存）" oninput="App.saveNote(' + id + ', this.value)">' + esc(S.notes[id] || '') + '</textarea></div>';
+
+    h += '<div class="pn">';
+    if (id > 1) h += '<a href="#/read/' + (id - 1) + '"><span>上一条 · 第 ' + (id - 1) + ' 条</span>' + esc(ART[id - 1].text.slice(0, 16)) + '…</a>'; else h += '<span></span>';
+    if (id < 398) h += '<a href="#/read/' + (id + 1) + '"><span>下一条 · 第 ' + (id + 1) + ' 条</span>' + esc(ART[id + 1].text.slice(0, 16)) + '…</a>';
+    h += '</div></div>';
+    return h;
+  }
+
+  /* ---------- fang ---------- */
+  function fangGroupName(gid) {
+    for (var i = 0; i < D.groups.length; i++) if (D.groups[i].id === gid) return D.groups[i].name;
+    return '';
+  }
+  function renderFangList() {
+    var q = ui.fangQ.trim();
+    var list = D.formulas.filter(function (f) {
+      if (ui.fangGroup !== 'all' && f.group !== ui.fangGroup) return false;
+      if (q) {
+        var hay = f.name + ' ' + f.eff + ' ' + f.zheng + ' ' + f.herbs.map(function (x) { return x.name; }).join(' ');
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    if (!list.length) return '<div class="empty"><b>没有找到方剂</b>换个关键词试试</div>';
+    return list.map(function (f) {
+      var idx = FID[f.name];
+      return '<a class="fang-item" href="#/fang/' + idx + '">' +
+        '<span class="seal-sq">' + esc(f.name.charAt(0)) + '</span>' +
+        '<div class="grow"><div class="fn">' + esc(f.name) + ' <span class="tag" style="font-weight:400">' + esc(fangGroupName(f.group)) + '</span></div>' +
+        '<div class="fe">' + esc(f.eff) + ' · ' + esc(f.zheng) + '</div>' +
+        '<div class="fh">' + esc(f.herbs.map(function (x) { return x.name; }).join('、') || '原方已佚') + '</div></div></a>';
+    }).join('');
+  }
+  function viewFangList() {
+    renderTopbar('方剂', { right: '113 方' });
+    var h = '';
+    h += '<div class="search-box"><span class="ic">⌕</span><input id="fang-search" placeholder="搜索方名、功效、药物（如 桂枝、白虎）…" value="' + esc(ui.fangQ) + '" oninput="App.filterFang(this.value)"></div>';
+    h += '<div class="chips scroll" style="margin-bottom:9px"><button class="chip ' + (ui.fangGroup === 'all' ? 'on' : '') + '" onclick="App.setFangGroup(\'all\')">全部 113</button>';
+    D.groups.forEach(function (g) {
+      h += '<button class="chip ' + (ui.fangGroup === g.id ? 'on' : '') + '" onclick="App.setFangGroup(\'' + g.id + '\')">' + esc(g.name) + '</button>';
+    });
+    h += '</div><div id="fang-list">' + renderFangList() + '</div>';
+    return h;
+  }
+  function viewFangDetail(id) {
+    var f = D.formulas[id];
+    if (!f) return '<div class="empty"><b>没有这首方剂</b></div>';
+    renderTopbar(f.name, { back: '#/fang', right: esc(fangGroupName(f.group)) });
+    var h = '';
+    h += '<div class="fang-hero"><div class="grp">' + esc(fangGroupName(f.group)) + '</div><h1>' + esc(f.name) + '</h1>' +
+      '<div class="eff"><b>功效</b>　' + esc(f.eff) + '</div><div class="zh">' + esc(f.zheng) + '</div></div>';
+
+    h += '<div class="card"><div class="card-title">组成（' + f.herbs.length + ' 味）</div>';
+    if (f.herbs.length) {
+      f.herbs.forEach(function (x) {
+        var hn = D.herbAliases[x.name] || x.name;
+        var ht = HID[hn] !== undefined ? '<a class="herb-row" href="' + herbLink(hn) + '"><span class="hn">' + esc(x.name) + '</span>' + (x.proc ? '<span class="hp">' + esc(x.proc) + '</span>' : '') + '<span class="ha">' + esc(x.amount) + '</span><span class="hgo">药卡 ›</span></a>' : '<div class="herb-row"><span class="hn">' + esc(x.name) + '</span>' + (x.proc ? '<span class="hp">' + esc(x.proc) + '</span>' : '') + '<span class="ha">' + esc(x.amount) + '</span></div>';
+        h += ht;
+      });
+      h += '<div class="small faint" style="margin-top:9px">点击药名查看性味归经、功效、禁忌与经典对照。剂量为《伤寒论》原文（两、枚、升等汉制单位），现代临床须由执业中医师辨证处方。</div>';
+    } else h += '<div class="small muted">原文仅存方名，药物组成已佚。</div>';
+    h += '</div>';
+
+    if (f.prep) h += '<div class="card"><div class="card-title">煎服法与方后注</div><div class="prep">' + esc(f.prep) + '</div></div>';
+
+    h += '<div class="card"><div class="card-title">原文（' + f.arts.length + ' 条）</div>';
+    var shown = f.arts.length > 8 ? f.arts.slice(0, 8) : f.arts;
+    var rest = f.arts.length > 8 ? f.arts.slice(8) : [];
+    function artLine(aid) {
+      var a = ART[aid];
+      return '<a class="rel-art" href="#/read/' + aid + '"><span class="rn">第' + aid + '条</span><span class="rt">' + esc(a.text) + '</span></a>';
+    }
+    shown.forEach(function (aid) { h += artLine(aid); });
+    if (rest.length) {
+      h += '<details><summary class="small muted" style="padding:8px 0;cursor:pointer">展开其余 ' + rest.length + ' 条 ›</summary>' + rest.map(artLine).join('') + '</details>';
+    }
+    h += '</div>';
+
+    var same = D.groups.filter(function (g) { return g.id === f.group; })[0];
+    if (same && same.names.length > 1) {
+      h += '<div class="card"><div class="card-title">类方比较 · ' + esc(same.name) + '</div><div class="small muted" style="margin-bottom:9px">' + esc(same.desc) + '</div><div class="same-group">';
+      same.names.forEach(function (n) {
+        if (n === f.name) return;
+        var i2 = FID[n];
+        if (i2 !== undefined) h += '<a href="#/fang/' + i2 + '">' + esc(n) + '</a>';
+      });
+      h += '</div></div>';
+    }
+    return h;
+  }
+
+  /* ---------- system ---------- */
+  function viewSys() {
+    renderTopbar('体系', { right: '六经为纲' });
+    var h = '';
+    h += '<div class="hub-grid">';
+    h += '<a class="hub-card wide" href="#/sys/liujing"><span class="ic">经</span><div><div class="hc-k">CORE · 核心</div><div class="hc-t">六经辨证总览</div><div class="hc-d">提纲、病位病性、主方、欲解时、传变关系</div></div></a>';
+    h += '<a class="hub-card" href="#/sys/method"><div class="hc-k">METHOD</div><div class="hc-t">学习方法</div><div class="hc-d">六步法 · 三步读条文 · 常见误区 · 书单</div></a>';
+    h += '<a class="hub-card" href="#/sys/plan"><div class="hc-k">PLAN · 84 天</div><div class="hc-t">12 周计划</div><div class="hc-d">每天 5 条，从太阳到差后，一周一单元</div></a>';
+    h += '<a class="hub-card" href="#/sys/glossary"><div class="hc-k">GLOSSARY</div><div class="hc-t">术语词典</div><div class="hc-d">六经、传变、辨证、方药术语速查</div></a>';
+    h += '<a class="hub-card" href="#/sys/about"><div class="hc-k">ABOUT</div><div class="hc-t">使用说明</div><div class="hc-d">怎么学、怎么测、安全声明</div></a>';
+    h += '</div>';
+    h += '<div class="card" style="margin-top:12px"><div class="card-title">一句话记住《伤寒论》</div><p class="serif" style="margin:0;font-size:15.5px;line-height:1.9;color:var(--ink2)">「六经为纲，八纲为用，方证为眼。」<br>先立框架（读体系），再读原文（抓主症），最后落到方证与类方比较——这就是本应用带你走的路线。</p></div>';
+    return h;
+  }
+
+  function viewLiujing() {
+    renderTopbar('六经辨证', { back: '#/sys', right: '总览与传变' });
+    var h = '';
+    // overview table
+    h += '<div class="card"><div class="card-title">六经速览</div><table class="overview"><tr><th>六经</th><th>病性</th><th>主方</th><th>欲解时</th></tr>';
+    D.liujing.forEach(function (l) {
+      h += '<tr><td><a class="ljn" style="--c:' + l.color + '" href="#/read/' + l.outlineArt + '">' + esc(l.name) + '</a></td><td>' + esc(l.sub) + '</td><td>' + l.main.map(function (n) { return esc(n); }).join('、') + '</td><td>' + esc(l.jie.split('（')[0]) + '</td></tr>';
+    });
+    h += '</table><div class="small faint" style="margin-top:8px">点击六经名可查看提纲原文。欲解时为该经病缓解的时辰，宜结合临床理解，不必拘泥。</div></div>';
+    h += '<div class="hu-framework"><div class="hu-head"><span class="hu-seal">胡</span><div class="grow"><b>胡希恕：六经来自八纲</b><span>先辨病位，再辨阴阳，不拘经络名相</span></div></div><div class="hu-six"><div><b>太阳</b><span>表阳证</span></div><div><b>少阴</b><span>表阴证</span></div><div><b>阳明</b><span>里阳证</span></div><div><b>太阴</b><span>里阴证</span></div><div><b>少阳</b><span>半表半里阳证</span></div><div><b>厥阴</b><span>半表半里阴证</span></div></div><p>胡老读条文时，以“六经—八纲—方证”为主线：六经定病位与病性，最后仍须落到当前脉证和相应方证。此栏是胡老学术视角；页面其余传变内容保留作教材对照。</p><a href="#/read/1">从太阳提纲开始 ›</a><a href="#/read/180">阳明提纲</a><a href="#/read/263">少阳提纲</a><a href="#/read/326">厥阴提纲</a></div>';
+
+    // flow
+    h += '<div class="card"><div class="card-title">六经传变</div><div class="flow">';
+    D.liujing.forEach(function (l, i) {
+      h += '<div class="step"><span class="dotc" style="--c:' + l.color + '"></span><span class="fn">' + esc(l.name.replace('病', '')) + '</span><span class="fs">' + esc(l.sub) + '</span></div>';
+      if (i < D.liujing.length - 1) h += '<div class="arrow">↓</div>';
+    });
+    h += '</div><div class="small muted" style="margin-top:9px">循经传：按上列次序传变。此外还有越经传、表里传、直中、合病、并病、两感。</div>';
+    h += '<div class="chg"><span class="box">表里传：太阳 ↔ 少阴</span><span class="box">阳明 ↔ 太阴</span><span class="box">少阳 ↔ 厥阴</span></div>';
+    h += '<div class="divider"></div>';
+    h += '<div class="kv"><span class="k">合病</span><span class="v">两经或三经证候同时出现，如太阳与阳明合病。</span></div>' +
+      '<div class="kv"><span class="k">并病</span><span class="v">一经证候未罢，又出现另一经证候，如太阳少阳并病。</span></div>' +
+      '<div class="kv"><span class="k">直中</span><span class="v">病邪不经三阳，直接侵犯三阴，多见于正虚者。</span></div>' +
+      '<div class="kv"><span class="k">坏病</span><span class="v">误治后证候杂乱，治则：观其脉证，知犯何逆，随证治之。</span></div>';
+    h += '</div>';
+
+    // six cards
+    h += '<div class="sec-head"><h2>六经详解</h2><span class="small muted">点开逐经学习</span></div>';
+    D.liujing.forEach(function (l, i) {
+      h += '<details class="lj"' + (i === 0 ? ' open' : '') + '><summary><span class="bar" style="--c:' + l.color + '"></span><div><div class="nm">' + esc(l.name) + '</div><div class="sb">' + esc(l.sub) + ' · ' + esc(l.pos) + '</div></div><span class="arw">›</span></summary><div class="lj-body">' +
+        '<div class="kv"><span class="k">提纲</span><span class="v outline"><a href="#/read/' + l.outlineArt + '" style="display:block">' + esc(l.outline) + '</a><span class="small muted" style="font-weight:400">——第 ' + l.outlineArt + ' 条，点击读原文</span></span></div>' +
+        '<div class="kv"><span class="k">病位</span><span class="v">' + esc(l.pos) + '</span></div>' +
+        '<div class="kv"><span class="k">病性</span><span class="v">' + esc(l.nature) + '</span></div>' +
+        '<div class="kv"><span class="k">主症</span><span class="v">' + l.key.map(function (k) { return '· ' + esc(k); }).join('<br>') + '</span></div>' +
+        '<div class="kv"><span class="k">治法</span><span class="v">' + esc(l.method) + '</span></div>' +
+        '<div class="kv"><span class="k">主方</span><span class="v">' + l.main.map(function (n) { return '<a class="cl" href="#/fang/' + FID[n] + '">' + esc(n) + '</a>'; }).join('') + '</span></div>' +
+        '<div class="kv"><span class="k">常用方</span><span class="v">' + l.more.map(function (n) { return FID[n] !== undefined ? '<a class="cl" href="#/fang/' + FID[n] + '">' + esc(n) + '</a>' : '<span class="cl">' + esc(n) + '</span>'; }).join('') + '</span></div>' +
+        '<div class="kv"><span class="k">欲解时</span><span class="v">' + esc(l.jie) + '</span></div>' +
+        '<div class="kv"><span class="k">学习提示</span><span class="v">' + esc(l.teach) + '</span></div>' +
+        '</div></details>';
+    });
+
+    h += '<div class="sec-head"><h2>附篇</h2></div>';
+    D.fujian.forEach(function (f) {
+      h += '<div class="card"><div class="card-title">' + esc(f.name) + ' <span class="small muted" style="font-weight:400;margin-left:auto">' + esc(f.range) + '</span></div><div style="font-size:13.5px;line-height:1.85;color:var(--ink2)">' + esc(f.desc) + '</div></div>';
+    });
+    return h;
+  }
+
+  function viewMethod() {
+    renderTopbar('学习方法', { back: '#/sys', right: '初学者路线' });
+    var h = '';
+    h += '<div class="card"><div class="card-title">先记住这句话</div><p class="serif" style="margin:0;font-size:16px;line-height:1.9;color:var(--ink)">《伤寒论》不是一本「方书」，而是一套<b style="color:var(--red)">辨证论治的思维系统</b>：六经定位，八纲定性，方证落地。学习的目标不是背完 398 条，而是见到证候能推出六经、八纲与方证。</p></div>';
+    D.methods.forEach(function (m) {
+      h += '<div class="method-card"><span class="mi">' + esc(m.icon) + '</span><div><h3>' + esc(m.title) + '</h3><p>' + esc(m.text) + '</p></div></div>';
+    });
+    h += '<div class="card"><div class="card-title">读一条原文的五个动作</div><ol class="steps">';
+    D.readSteps.forEach(function (s) { h += '<li><b>' + esc(s[0]) + '</b>　' + esc(s[1]) + '</li>'; });
+    h += '</ol></div>';
+    h += '<div class="card"><div class="card-title">初学者常见误区</div>';
+    D.pitfalls.forEach(function (p) { h += '<div class="pitfall">' + esc(p) + '</div>'; });
+    h += '</div>';
+    h += '<div class="card"><div class="card-title">推荐书单</div>';
+    D.books.forEach(function (b) { h += '<div class="book"><b>' + esc(b[0]) + '</b><span>' + esc(b[1]) + '</span></div>'; });
+    h += '<div class="small faint" style="margin-top:8px">建议：以一本教材/讲稿为主线，遇到分歧回到原文，再用本应用的六经体系与方剂卡片互相印证。</div></div>';
+    return h;
+  }
+
+  function viewPlan() {
+    renderTopbar('12周学习计划', { back: '#/sys', right: '共 84 天' });
+    var day = currentDay();
+    var dp = D.days[day - 1];
+    var h = '';
+    var pct = Math.round(day / 84 * 100);
+    h += '<div class="card"><div class="card-title">修习进度</div><div class="row"><div class="grow"><div class="small muted">第 ' + day + ' 天 / 84 天</div><div class="bar red"><i style="width:' + pct + '%"></i></div></div><span class="serif" style="color:var(--red);font-weight:700">' + pct + '%</span></div>' +
+      '<div class="small muted" style="margin-top:8px">当前：第 ' + dp.week + ' 周 · ' + esc(D.plan[dp.week - 1].title) + '。每天约 30–45 分钟：新学 3–5 条 + 背诵 3 张 + 测验 10 题。开始日期可在「我的」里修改。</div></div>';
+
+    D.plan.forEach(function (w) {
+      var wdays = D.days.filter(function (d) { return d.week === w.week; });
+      var d1 = wdays[0].d, d2 = wdays[wdays.length - 1].d;
+      var date1 = addDays(S.start, d1 - 1), date2 = addDays(S.start, d2 - 1);
+      var isCur = w.week === dp.week;
+      var rangeTxt = w.ranges.length ? w.ranges.map(function (r) { return r[0] + '–' + r[1] + ' 条'; }).join('、') : '总复习（不学新条）';
+      h += '<details class="wk' + (isCur ? ' cur' : '') + '"' + (isCur ? ' open' : '') + '><summary><div class="wn"><b>' + w.week + '</b><span>周</span></div><div class="grow"><div class="wt">' + esc(w.title) + '</div><div class="wd">' + d1 + '–' + d2 + ' 天 · ' + date1.slice(5) + ' 至 ' + date2.slice(5) + ' · ' + rangeTxt + (isCur ? ' · 当前' : '') + '</div></div><span class="arw">›</span></summary><div class="wb">';
+      h += '<p style="margin:8px 0 6px">' + esc(w.focus) + '</p>';
+      h += '<div class="small muted">本周目标</div><ul>' + w.goals.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul>';
+      if (w.formulas.length) {
+        h += '<div class="small muted" style="margin-bottom:4px">核心方剂</div><div>' + w.formulas.map(function (n) { return FID[n] !== undefined ? '<a class="cl" href="#/fang/' + FID[n] + '">' + esc(n) + '</a>' : '<span class="cl">' + esc(n) + '</span>'; }).join('') + '</div>';
+      }
+      if (w.ranges.length && !isCur) {
+        h += '<div style="margin-top:9px"><a class="btn sm ghost" href="#/read/' + w.ranges[0][0] + '">从第 ' + w.ranges[0][0] + ' 条开始读</a></div>';
+      }
+      h += '</div></details>';
+    });
+    return h;
+  }
+
+  function viewGlossary() {
+    renderTopbar('术语词典', { back: '#/sys', right: '共 ' + D.glossary.length + ' 条' });
+    var h = '<div class="search-box"><span class="ic">⌕</span><input id="gloss-search" placeholder="查术语，如 蓄水、结胸、营卫…" value="' + esc(ui.glossaryQ) + '" oninput="App.filterGlossary(this.value)"></div><div id="gloss-list">' + renderGlossary() + '</div>';
+    return h;
+  }
+  function renderGlossary() {
+    var q = ui.glossaryQ.trim();
+    var groups = [];
+    D.glossary.forEach(function (g) {
+      if (q && (g[1] + g[2]).indexOf(q) < 0) return;
+      var last = groups[groups.length - 1];
+      if (last && last[0] === g[0]) last[1].push(g); else groups.push([g[0], [g]]);
+    });
+    if (!groups.length) return '<div class="empty"><b>没有找到术语</b>换个词试试</div>';
+    return groups.map(function (g) {
+      return '<div class="card"><div class="card-title">' + esc(g[0]) + '</div>' + g[1].map(function (t) {
+        return '<div class="term"><b>' + esc(t[1]) + '</b><p>' + esc(t[2]) + '</p></div>';
+      }).join('') + '</div>';
+    }).join('');
+  }
+
+  function viewAbout() {
+    renderTopbar('使用说明', { back: '#/sys' });
+    return '<div class="card"><div class="card-title">怎么用这个应用</div><ol class="steps">' +
+      '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
+      '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
+      '<li><b>读原文做标注</b>　每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
+      '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页：组成、煎服法、相关原文、同类方比较。</li>' +
+      '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
+      '</ol></div>' +
+      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂与题目都内置在应用中，可完全离线使用。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
+      '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
+      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法</b>；如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
+  }
+
+  /* =====================================================
+     中药学 · 本草
+     ===================================================== */
+  function herbItem(h) {
+    var st = S.herb.learn[h.name] || 0;
+    return '<a class="herb-item" href="' + herbLink(h.name) + '">' +
+      '<span class="herb-seal">' + esc(h.name.charAt(0)) + '</span><div class="grow">' +
+      '<div class="herb-name">' + esc(h.name) + '<span class="tag">' + esc(HCAT[h.cat].name) + '</span>' +
+      (h.classicHerb ? '<span class="tag green">经方药</span>' : '<span class="tag">拓展药</span>') + '</div>' +
+      '<div class="herb-nature">' + esc(h.nature) + (h.meridian ? ' · 归' + esc(h.meridian) : '') + '</div>' +
+      '<div class="herb-eff">' + esc(h.efficacy) + '</div></div>' +
+      (st ? '<span class="st s' + st + '">' + (st === 2 ? '已掌握' : '在学') + '</span>' : '') +
+      (S.herb.fav[h.name] ? '<span class="fav">★</span>' : '') + '</a>';
+  }
+  function renderHerbList() {
+    var q = ui.herbQ.trim();
+    var list = D.herbs.filter(function (h) {
+      if (ui.herbCat !== 'all' && h.cat !== ui.herbCat) return false;
+      if (ui.herbScope === 'classic' && !h.classicHerb) return false;
+      if (ui.herbScope === 'extra' && h.classicHerb) return false;
+      if (ui.herbScope === 'fav' && !S.herb.fav[h.name]) return false;
+      if (ui.herbScope === 'learn' && !(S.herb.learn[h.name] > 0)) return false;
+      if (ui.herbScope === 'mastered' && S.herb.learn[h.name] !== 2) return false;
+      if (q) {
+        var hay = h.name + ' ' + h.aliases.join(' ') + ' ' + h.nature + ' ' + h.meridian + ' ' + h.efficacy + ' ' + h.indications + ' ' + HCAT[h.cat].name;
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+    if (!list.length) return '<div class="empty"><b>没有找到药材</b>换个药名、古名、功效或分类试试</div>';
+    return list.map(herbItem).join('');
+  }
+  function herbDayLesson(d) {
+    if (!d) return '';
+    var h = '<div class="card lesson-card"><div class="lesson-k">第 ' + d.d + ' 天 · 第 ' + d.week + ' 周</div><div class="lesson-title">' + esc(d.title) + '</div>';
+    if (d.kind === 'theory') {
+      var t = HTHEORY[d.theory];
+      h += '<p class="lesson-summary">' + esc(t.summary) + '</p><a class="btn block" href="#/herb/theory/' + t.id + '">开始本课</a>';
+    } else if (d.kind === 'category') {
+      (d.cats || [d.cat]).forEach(function (cid) {
+        var c = HCAT[cid];
+        h += '<a class="lesson-cat" href="#/herb/cat/' + c.id + '"><b>' + esc(c.name) + '</b><span>' + esc(c.sub) + '</span></a>';
+      });
+      h += '<div class="small muted" style="margin:9px 0 7px">本日药材 ' + d.herbs.length + ' 味，逐味读药卡并标记学习状态。</div>';
+      d.herbs.forEach(function (n) { h += herbItem(HERB[n]); });
+      h += '<button class="btn block ghost" style="margin-top:8px" onclick="App.startQuiz(\'herbcat-' + d.cat + '\')">本类小测</button>';
+    } else {
+      h += '<div class="small muted" style="margin-bottom:9px">不看答案，先说出两药的共同点与关键区别。</div>';
+      (d.compare || []).forEach(function (i) { h += compareCard(D.herbComparisons[i]); });
+      h += '<button class="btn block" onclick="App.startQuiz(\'herb\')">综合中药测验</button>';
+    }
+    return h + '</div>';
+  }
+  function viewHerbHub() {
+    renderTopbar('中药学', { right: '药性为纲 · 方药互参' });
+    var learned = herbLearnedCount(), mastered = herbMasteredCount(), day = herbDay();
+    var pct = Math.round(learned / D.herbs.length * 100);
+    var h = '<div class="herb-hero"><div class="hh-k">MATERIA MEDICA · 中药学</div><h1>明药性，知所宜</h1><p>总论七课 · 功效分类 · 150 味药卡 · 56 天进阶</p>' +
+      '<div class="hh-stats"><div><b>' + learned + '</b><span>已学 / 150</span></div><div><b>' + mastered + '</b><span>已掌握</span></div><div><b>' + day + '</b><span>课程第几天</span></div></div>' +
+      '<div class="hh-bar"><i style="width:' + pct + '%"></i></div><div class="hh-pct">药材学习覆盖率 ' + pct + '%</div></div>';
+    h += '<div class="sec-head"><h2>今日课程</h2><a href="#/herb/plan">56 天计划 ›</a></div>' + herbDayLesson(D.herbDays[day - 1]);
+    h += '<div class="herb-tools"><a href="#/herb/theory/map"><b>总论</b><span>四气五味 · 归经</span></a><a href="#/herb/all"><b>药库</b><span>搜索 · 古名对照</span></a><a href="#/herb/compare"><b>辨析</b><span>16 组类药比较</span></a><a href="javascript:void(0)" onclick="App.startQuiz(\'herb\')"><b>测验</b><span>药性 · 功效 · 禁忌</span></a></div>';
+    h += '<div class="sec-head"><h2>功效分类</h2><a href="#/herb/all">全部药材 ›</a></div><div class="cat-grid">';
+    D.herbCategories.forEach(function (c) {
+      var n = c.herbs.filter(function (name) { return S.herb.learn[name] > 0; }).length;
+      h += '<a class="cat-card" href="#/herb/cat/' + c.id + '"><div class="cc-n">' + esc(c.name) + '</div><div class="cc-s">' + esc(c.sub) + '</div><div class="cc-c"><span>' + c.herbs.length + ' 味</span><span>' + n + ' 已学</span></div><div class="cc-bar"><i style="width:' + Math.round(n / c.herbs.length * 100) + '%"></i></div></a>';
+    });
+    h += '</div><div class="card safety-note"><b>学习边界</b>　本版以传统中药性能、功效与用药安全为主。现代实验研究不等于临床疗效；所有剂量仅供课程记忆，不构成个人处方。</div>';
+    return h;
+  }
+  function viewHerbLibrary() {
+    renderTopbar('药材库', { back: '#/herb', right: '150 味 · 含古名对照' });
+    var h = '<div class="search-box"><span class="ic">⌕</span><input id="herb-search" placeholder="搜药名、古名、性味、归经、功效…" value="' + esc(ui.herbQ) + '" oninput="App.filterHerb(this.value)"></div>';
+    h += '<div class="chips scroll" style="margin-bottom:9px"><button class="chip ' + (ui.herbCat === 'all' ? 'on' : '') + '" onclick="App.setHerbCat(\'all\')">全部 150</button>';
+    D.herbCategories.forEach(function (c) { h += '<button class="chip ' + (ui.herbCat === c.id ? 'on' : '') + '" onclick="App.setHerbCat(\'' + c.id + '\')">' + esc(c.name) + '</button>'; });
+    h += '</div><div class="chips scroll" style="margin-bottom:10px">';
+    [['all','全部'],['classic','经方药 86'],['extra','拓展药'],['learn','在学'],['mastered','已掌握'],['fav','★ 收藏']].forEach(function (x) {
+      h += '<button class="chip red ' + (ui.herbScope === x[0] ? 'on' : '') + '" onclick="App.setHerbScope(\'' + x[0] + '\')">' + x[1] + '</button>';
+    });
+    h += '</div><div id="herb-list">' + renderHerbList() + '</div><div class="small muted" id="herb-count" style="margin:3px 2px 8px"></div>';
+    return h;
+  }
+  function viewHerbCategory(cid) {
+    var c = HCAT[cid];
+    if (!c) return '<div class="empty"><b>没有这个分类</b></div>';
+    renderTopbar(c.name, { back: '#/herb', right: c.herbs.length + ' 味' });
+    var learned = c.herbs.filter(function (n) { return S.herb.learn[n] > 0; }).length;
+    var h = '<div class="cat-hero"><div class="ch-k">功效分类 · ' + learned + ' / ' + c.herbs.length + ' 已学</div><h1>' + esc(c.name) + '</h1><div class="ch-sub">' + esc(c.sub) + '</div><p>' + esc(c.desc) + '</p></div>';
+    h += '<div class="card"><div class="card-title">适用范围</div><p class="body-text">' + esc(c.scope) + '</p></div>';
+    h += '<div class="card caution-card"><div class="card-title">使用注意</div><p class="body-text">' + esc(c.caution) + '</p></div>';
+    h += '<div class="row" style="margin-bottom:11px"><a class="btn ghost grow" href="#/herb/all">去药库筛选</a><button class="btn grow" onclick="App.startQuiz(\'herbcat-' + c.id + '\')">本类测验</button></div>';
+    c.herbs.forEach(function (n) { h += herbItem(HERB[n]); });
+    return h;
+  }
+  function viewHerbTheory(id) {
+    var t = HTHEORY[id];
+    if (!t) return '<div class="empty"><b>没有这一课</b></div>';
+    renderTopbar('药性总论', { back: '#/herb', right: t.kicker });
+    var idx = D.herbTheory.indexOf(t);
+    var h = '<div class="theory-hero"><div class="th-k">' + esc(t.kicker) + '</div><h1>' + esc(t.title) + '</h1><p>' + esc(t.summary) + '</p></div>';
+    t.points.forEach(function (p, i) { h += '<div class="card theory-point"><div class="tp-no">' + (i + 1) + '</div><div><div class="tp-t">' + esc(p[0]) + '</div><p>' + esc(p[1]) + '</p></div></div>'; });
+    h += '<div class="pn">' + (idx > 0 ? '<a href="#/herb/theory/' + D.herbTheory[idx - 1].id + '"><span>上一课</span>' + esc(D.herbTheory[idx - 1].title) + '</a>' : '<span></span>') +
+      (idx < D.herbTheory.length - 1 ? '<a href="#/herb/theory/' + D.herbTheory[idx + 1].id + '"><span>下一课</span>' + esc(D.herbTheory[idx + 1].title) + '</a>' : '<a href="#/herb/cat/jiebiao"><span>进入各论</span>解表药 ›</a>') + '</div>';
+    h += '<button class="btn block" onclick="App.startQuiz(\'herb\')">学后自测</button>';
+    return h;
+  }
+  function compareCard(c) {
+    return '<div class="compare-card"><div class="cmp-head"><a href="' + herbLink(c.a) + '">' + esc(c.a) + '</a><span>VS</span><a href="' + herbLink(c.b) + '">' + esc(c.b) + '</a></div>' +
+      '<div class="cmp-row"><b>同</b><p>' + esc(c.same) + '</p></div><div class="cmp-row"><b>异</b><p>' + esc(c.diff) + '</p></div><div class="cmp-key">记忆抓手　' + esc(c.key) + '</div></div>';
+  }
+  function viewHerbCompare() {
+    renderTopbar('类药辨析', { back: '#/herb', right: '16 组' });
+    var h = '<div class="card"><div class="card-title">比较，才是掌握</div><p class="body-text">先遮住内容说出异同，再打开药卡核对。比较时同时看病性、病位、功效侧重、禁忌与代表方。</p></div>';
+    D.herbComparisons.forEach(function (c) { h += compareCard(c); });
+    h += '<button class="btn block" onclick="App.startQuiz(\'herb\')">开始辨析测验</button>';
+    return h;
+  }
+  function viewHerbPlan() {
+    renderTopbar('中药学 56 天计划', { back: '#/herb', right: '当前第 ' + herbDay() + ' 天' });
+    var h = '<div class="card"><div class="row"><div class="grow"><div style="font-size:14px">本草计划开始日期</div><div class="small muted">独立于《伤寒论》84 天计划</div></div><input class="set-input" type="date" value="' + S.herb.start + '" onchange="App.setHerbStart(this.value)"></div></div>';
+    for (var w = 1; w <= 8; w++) {
+      var days = D.herbDays.filter(function (d) { return d.week === w; });
+      h += '<details class="wk" ' + (w === D.herbDays[herbDay() - 1].week ? 'open' : '') + '><summary><span>第 ' + w + ' 周</span><span class="wk-title">' + (w === 1 ? '药性总论' : w === 8 ? '类药辨析与复习' : '功效分类各论') + '</span><span class="small muted">' + days[0].d + '–' + days[days.length - 1].d + ' 天</span></summary><div class="wb">';
+      days.forEach(function (d) {
+        h += '<a class="plan-day ' + (d.d === herbDay() ? 'today' : '') + '" href="#/herb/day/' + d.d + '"><span class="pd-no">' + d.d + '</span><span class="pd-title">' + esc(d.title) + '</span><span class="small muted">' + (d.kind === 'theory' ? '总论' : d.kind === 'review' ? '辨析' : d.herbs.length + ' 味') + ' ›</span></a>';
+      });
+      h += '</div></details>';
+    }
+    return h;
+  }
+  function viewHerbDay(num) {
+    var d = D.herbDays[num - 1];
+    if (!d) return '<div class="empty"><b>没有这一天</b></div>';
+    renderTopbar('第 ' + num + ' 天', { back: '#/herb/plan', right: '共 56 天' });
+    var h = herbDayLesson(d);
+    h += '<div class="pn">' + (num > 1 ? '<a href="#/herb/day/' + (num - 1) + '"><span>上一天</span>第 ' + (num - 1) + ' 天</a>' : '<span></span>') + (num < 56 ? '<a href="#/herb/day/' + (num + 1) + '"><span>下一天</span>第 ' + (num + 1) + ' 天</a>' : '<a href="#/herb/compare"><span>课程完成</span>去总复习 ›</a>') + '</div>';
+    return h;
+  }
+  function viewHerbDetail(name) {
+    var x = HERB[name];
+    if (!x) return '<div class="empty"><b>没有这味药</b><a class="btn sm" href="#/herb/all" style="margin-top:10px">返回药材库</a></div>';
+    var c = HCAT[x.cat], st = S.herb.learn[name] || 0;
+    renderTopbar(name, { back: '#/herb/all', right: c.name });
+    var h = '<div class="herb-detail-hero' + (x.risk ? ' risk' : '') + '"><div class="hd-tags"><span class="tag green">' + esc(c.name) + '</span><span class="tag">' + (x.classicHerb ? '《伤寒论》经方药' : '系统拓展药') + '</span>' + (x.risk ? '<span class="tag red">高风险 · 重点禁忌</span>' : '') + '</div>' +
+      '<div class="hd-title"><h1>' + esc(name) + '</h1><button class="btn sm ghost" onclick="App.toggleHerbFav(\'' + esc(name) + '\')">' + (S.herb.fav[name] ? '★ 已收藏' : '☆ 收藏') + '</button></div>';
+    var oldNames = x.aliases.filter(function (n) { return n !== name; });
+    if (oldNames.length) h += '<div class="hd-alias">古方异名 / 原名：' + oldNames.map(esc).join('、') + '</div>';
+    h += '<div class="hd-props"><div><span>性味</span><b>' + esc(x.nature) + '</b></div><div><span>归经</span><b>' + esc(x.meridian || '见学习说明') + '</b></div></div></div>';
+    if (x.risk) h += '<div class="risk-banner"><b>安全警示</b>　此药或古方材料存在毒性、峻烈药性、特殊人群或卫生风险。只作课程学习，严禁自行试用。</div>';
+    h += '<div class="card"><div class="card-title">核心功效</div><div class="eff-main">' + esc(x.efficacy) + '</div>' + (x.indications ? '<div class="ind-main"><b>主治与应用</b>　' + esc(x.indications) + '</div>' : '') + '</div>';
+    h += '<div class="card"><div class="card-title">药性学习卡</div><div class="kv"><span class="k">功效分类</span><span class="v"><a class="cl" href="#/herb/cat/' + c.id + '">' + esc(c.name) + ' · ' + esc(c.sub) + '</a></span></div>' +
+      (x.decoct ? '<div class="kv"><span class="k">特殊煎法</span><span class="v accent">' + esc(x.decoct) + '</span></div>' : '') +
+      '<div class="kv"><span class="k">现代用量</span><span class="v">' + esc(x.dose) + '</span></div><div class="small faint">用量仅供教材记忆与药典对照，不构成个人用药建议；须结合法定品种、炮制、辨证和医嘱。</div></div>';
+    if (x.caution) h += '<div class="card caution-card"><div class="card-title">禁忌与使用注意</div><p class="body-text">' + esc(x.caution) + '</p></div>';
+    h += '<div class="card"><div class="card-title">药材来源</div><p class="body-text">' + esc(x.origin) + '</p></div>';
+    if (x.study || x.fangs.length) {
+      h += '<div class="card"><div class="card-title">经方中的这味药 <span class="small muted" style="font-weight:400;margin-left:auto">' + x.fangs.length + ' 方</span></div>';
+      if (x.study) h += '<div class="sh-note">' + esc(x.study) + '</div>';
+      function fangUseLine(u) {
+        var f = D.formulas[u.fid];
+        return '<a class="herb-fang" href="#/fang/' + u.fid + '"><span class="hf-name">' + esc(f.name) + '</span><span class="hf-use">' + esc(u.raw) + (u.proc ? '（' + esc(u.proc) + '）' : '') + (u.amount ? ' · ' + esc(u.amount) : '') + '</span><span>›</span></a>';
+      }
+      x.fangs.slice(0, 12).forEach(function (u) { h += fangUseLine(u); });
+      if (x.fangs.length > 12) h += '<details><summary class="small muted" style="padding:8px 0">展开其余 ' + (x.fangs.length - 12) + ' 首 ›</summary>' + x.fangs.slice(12).map(fangUseLine).join('') + '</details>';
+      h += '</div>';
+    }
+    if (x.classic) h += '<details class="card classic-card"><summary><span class="card-title">《本经》《别录》经典对照</span><span class="small muted">展开</span></summary><div class="classic-text">' + esc(x.classic).replace(/\n/g, '<br>') + '</div><div class="small faint" style="margin-top:8px">经典记载用于文献学习，不直接等同现代功能主治与安全规范。</div></details>';
+    var related = D.herbComparisons.filter(function (cp) { return cp.a === name || cp.b === name; });
+    if (related.length) { h += '<div class="sec-head"><h2>相关类药辨析</h2></div>'; related.forEach(function (cp) { h += compareCard(cp); }); }
+    h += '<div class="card"><div class="card-title">学习状态</div><div class="seg">' + [0,1,2].map(function (v) { return '<button class="' + (st === v ? 'on' : '') + '" onclick="App.setHerbLearn(\'' + esc(name) + '\',' + v + ')">' + ['未学','在学','已掌握'][v] + '</button>'; }).join('') + '</div><div class="small muted" style="margin-top:8px">自测标准：能说出分类、性味归经、核心功效、重要禁忌与一个代表方。</div></div>';
+    h += '<div class="card"><div class="card-title">我的药材笔记</div><textarea class="note-area" placeholder="记下鉴别点、配伍理解或疑问…（自动保存）" oninput="App.saveHerbNote(\'' + esc(name) + '\',this.value)">' + esc(S.herb.notes[name] || '') + '</textarea></div>';
+    h += '<div class="source-note">' + (x.sourceType === 'pharmacopoeia' ? '现代条目据《中国药典》2020 年版「' + esc(x.sourceTitle) + '」整理。 <a href="' + esc(x.sourceUrl) + '">查看公开条目 ↗</a>' : '本药未按药典单列条目处理；内容按高校《中药学》通行知识与经典文献作学习性整理。') + '</div>';
+    return h;
+  }
+
+  /* ---------- search ---------- */
+  function viewSearch() {
+    renderTopbar('搜索', { back: '#/home' });
+    return '<div class="search-box"><span class="ic">⌕</span><input id="search-input" placeholder="搜条文、方剂、药材、术语…" value="' + esc(ui.searchQ) + '" oninput="App.doSearch(this.value)"></div><div id="search-res">' + renderSearchResults() + '</div>';
+  }
+  function renderSearchResults() {
+    var q = ui.searchQ.trim();
+    if (!q) return '<div class="empty"><b>输入关键词开始搜索</b>例如「桂枝汤」「恶寒」「少阳」「蓄血」</div>';
+    var arts = D.articles.filter(function (a) { return (a.id + ' ' + a.text + ' ' + a.fangs.join(' ') + ' ' + (a.note || '') + ' ' + (HUBY[a.id] ? HUBY[a.id].summary + ' ' + HUBY[a.id].points.join(' ') : '')).indexOf(q) >= 0; });
+    var fangs = D.formulas.filter(function (f) { return (f.name + ' ' + f.eff + ' ' + f.zheng + ' ' + f.herbs.map(function (x) { return x.name; }).join(' ')).indexOf(q) >= 0; });
+    var gl = D.glossary.filter(function (g) { return (g[1] + g[2]).indexOf(q) >= 0; });
+    var herbs = D.herbs.filter(function (x) { return (x.name + ' ' + x.aliases.join(' ') + ' ' + x.nature + ' ' + x.meridian + ' ' + x.efficacy + ' ' + x.indications).indexOf(q) >= 0; });
+    var h = '';
+    if (!arts.length && !fangs.length && !gl.length && !herbs.length) return '<div class="empty"><b>没有找到相关内容</b>试试更短的关键词</div>';
+    if (herbs.length) {
+      h += '<div class="sec-head"><h2>药材 ' + herbs.length + '</h2></div>';
+      herbs.slice(0, 12).forEach(function (x) { h += herbItem(x); });
+      if (herbs.length > 12) h += '<div class="small muted" style="margin:2px 2px 8px">仅显示前 12 味，请到「本草 → 药材库」继续筛选</div>';
+    }
+    if (fangs.length) {
+      h += '<div class="sec-head"><h2>方剂 ' + fangs.length + '</h2></div>';
+      fangs.slice(0, 12).forEach(function (f) {
+        h += '<a class="fang-item" href="#/fang/' + FID[f.name] + '"><span class="seal-sq">' + esc(f.name.charAt(0)) + '</span><div class="grow"><div class="fn">' + esc(f.name) + '</div><div class="fe">' + esc(f.eff) + ' · ' + esc(f.zheng) + '</div></div></a>';
+      });
+      if (fangs.length > 12) h += '<div class="small muted" style="margin:-2px 2px 8px">仅显示前 12 首，请到「方剂」页筛选</div>';
+    }
+    if (gl.length) {
+      h += '<div class="sec-head"><h2>术语 ' + gl.length + '</h2></div><div class="card">' + gl.map(function (g) { return '<div class="term"><b>' + esc(g[1]) + '</b><p>' + esc(g[2]) + '</p></div>'; }).join('') + '</div>';
+    }
+    if (arts.length) {
+      h += '<div class="sec-head"><h2>条文 ' + arts.length + '</h2></div>';
+      arts.slice(0, 30).forEach(function (a) {
+        h += '<a class="art" href="#/read/' + a.id + '"><span class="no" style="--pc:' + SEC_COLOR[a.sec] + '">' + a.id + '</span><div class="tx"><p>' + esc(a.text) + '</p><div class="meta"><span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' + a.fangs.map(function (n) { return '<span class="tag">' + esc(n) + '</span>'; }).join('') + '</div><div class="search-hu"><b>胡老解读</b>' + esc(huExcerpt(a.id, 62)) + '</div></div></a>';
+      });
+      if (arts.length > 30) h += '<div class="small muted" style="margin:4px 2px 8px">仅显示前 30 条，共 ' + arts.length + ' 条，请补充关键词缩小范围</div>';
+    }
+    return h;
+  }
+
+  /* ---------- quiz ---------- */
+  function genFangByArticle(secIdx) {
+    var cands = D.articles.filter(function (a) {
+      if (a.fangs.length !== 1) return false;
+      if (secIdx !== null && a.sec !== secIdx) return false;
+      var n = a.fangs[0];
+      if (a.text.indexOf(n) < 0) return false;
+      if (a.text.split(n).length !== 2) return false;
+      return a.text.length >= 16 && a.text.length <= 150;
+    });
+    if (!cands.length) return null;
+    var a = pick(cands);
+    var correct = a.fangs[0];
+    var others = D.formulas.map(function (f) { return f.name; }).filter(function (n) { return n !== correct; });
+    var opts = shuffle([correct].concat(sample(others, 3)));
+    var f = FBY[correct];
+    return {
+      key: 'gz' + a.id + '-' + Math.random().toString(36).slice(2, 6),
+      art: a.id,
+      tag: '方证对应', q: '下列《伤寒论》原文所述，当用何方？',
+      block: a.text.split(correct).join('＿＿＿').replace(/＿＿＿方/g, '＿＿＿'),
+      opts: opts, a: opts.indexOf(correct),
+      ex: '<b>' + esc(correct) + '</b>　' + esc(f ? f.eff : '') + '。' + esc(f ? f.zheng : '') + '。（原文见第 ' + a.id + ' 条）'
+    };
+  }
+  function genHerb(excludeMode) {
+    var cands = D.formulas.filter(function (f) { return f.herbs.length >= 4 && f.herbs.length <= 8; });
+    if (!cands.length) return null;
+    var f = pick(cands);
+    var names = f.herbs.map(function (x) { return x.name; });
+    var allNames = [];
+    D.formulas.forEach(function (x) { x.herbs.forEach(function (y) { if (allNames.indexOf(y.name) < 0) allNames.push(y.name); }); });
+    var others = allNames.filter(function (n) { return names.indexOf(n) < 0; });
+    var comp = f.herbs.map(function (x) { return x.name + (x.amount ? '·' + x.amount : ''); }).join('、');
+    var opts, correct, q;
+    if (excludeMode) {
+      correct = pick(others);
+      var fromF = sample(names, 3);
+      opts = shuffle(fromF.concat([correct]));
+      q = '下列哪味药<b style="color:var(--red)">不属于</b>「' + esc(f.name) + '」的组成？';
+    } else {
+      correct = pick(names);
+      var wrong3 = sample(others, 3);
+      opts = shuffle([correct].concat(wrong3));
+      q = '下列哪味药<b style="color:var(--red)">是</b>「' + esc(f.name) + '」的组成？';
+    }
+    return {
+      key: 'gh' + FID[f.name] + '-' + Math.random().toString(36).slice(2, 6),
+      tag: '方剂组成', q: q, block: '',
+      opts: opts, a: opts.indexOf(correct),
+      ex: '「' + esc(f.name) + '」组成：' + esc(comp) + '。功效：' + esc(f.eff) + '。'
+    };
+  }
+  function genSec() {
+    var a = pick(D.articles);
+    var correct = SECBY[a.sec].short;
+    var others = D.sections.map(function (s) { return s.short; }).filter(function (n) { return n !== correct; });
+    var opts = shuffle([correct].concat(sample(others, 3)));
+    return {
+      key: 'gs' + a.id + '-' + Math.random().toString(36).slice(2, 6),
+      art: a.id,
+      tag: '归篇定位', q: '《伤寒论》第 ' + a.id + ' 条，属于哪一篇？', block: '',
+      opts: opts, a: opts.indexOf(correct),
+      ex: '第 ' + a.id + ' 条属<b>' + esc(SECBY[a.sec].short) + '</b>（第 ' + SECBY[a.sec].from + '–' + SECBY[a.sec].to + ' 条）。'
+    };
+  }
+  function genHerbProperty(catId) {
+    var cands = D.herbs.filter(function (x) { return x.sourceType === 'pharmacopoeia' && (!catId || x.cat === catId) && x.meridian; });
+    if (!cands.length) return null;
+    var x = pick(cands), correct = x.nature + '；归' + x.meridian;
+    var others = D.herbs.filter(function (y) { return y.name !== x.name && y.sourceType === 'pharmacopoeia'; }).map(function (y) { return y.nature + '；归' + y.meridian; }).filter(function (v, i, a) { return v !== correct && a.indexOf(v) === i; });
+    if (others.length < 3) return null;
+    var opts = shuffle([correct].concat(sample(others, 3)));
+    return { key: 'hp' + x.id + '-' + Math.random().toString(36).slice(2,6), tag: '性味归经', q: '「' + esc(x.name) + '」的性味与归经是？', block: '', opts: opts, a: opts.indexOf(correct), ex: '<b>' + esc(x.name) + '</b>：' + esc(correct) + '。核心功效：' + esc(x.efficacy) };
+  }
+  function genHerbFunction(catId) {
+    var cands = D.herbs.filter(function (x) { return (!catId || x.cat === catId) && x.efficacy.length <= 70; });
+    if (!cands.length) return null;
+    var x = pick(cands), correct = x.name;
+    var pool = D.herbs.filter(function (y) { return y.name !== correct && (y.cat === x.cat || !catId); });
+    if (pool.length < 3) pool = D.herbs.filter(function (y) { return y.name !== correct; });
+    var opts = shuffle([correct].concat(sample(pool, 3).map(function (y) { return y.name; })));
+    return { key: 'hf' + x.id + '-' + Math.random().toString(36).slice(2,6), tag: '功效识别', q: '下列功效描述，对应哪味药？', block: x.efficacy, opts: opts, a: opts.indexOf(correct), ex: '<b>' + esc(x.name) + '</b>（' + esc(HCAT[x.cat].name) + '）：' + esc(x.efficacy) + ' ' + esc(x.indications) };
+  }
+  function genHerbCategory() {
+    var x = pick(D.herbs), correct = HCAT[x.cat].name;
+    var others = D.herbCategories.filter(function (c) { return c.name !== correct; }).map(function (c) { return c.name; });
+    var opts = shuffle([correct].concat(sample(others, 3)));
+    return { key: 'hc' + x.id + '-' + Math.random().toString(36).slice(2,6), tag: '功效分类', q: '「' + esc(x.name) + '」按主要功效属于哪一类？', block: x.efficacy, opts: opts, a: opts.indexOf(correct), ex: '<b>' + esc(x.name) + '</b>属<b>' + esc(correct) + '</b>。' + esc(HCAT[x.cat].desc) };
+  }
+  function curatedPool() {
+    return D.quiz.map(function (q, i) {
+      var o = JSON.parse(JSON.stringify(q)); o.key = 'c' + i; o.src = 'curated'; return o;
+    });
+  }
+  function buildQuiz(type) {
+    var list = [];
+    var cp = curatedPool();
+    if (type === 'random') {
+      list = sample(cp, 3);
+      for (var i = 0; list.length < 10 && i < 40; i++) {
+        var r = Math.random(), g;
+        if (r < 0.42) g = genFangByArticle(null);
+        else if (r < 0.82) g = genHerb(Math.random() < 0.5);
+        else g = genSec();
+        if (g) list.push(g);
+      }
+    } else if (type.indexOf('sec-') === 0) {
+      var si = parseInt(type.slice(4), 10);
+      list = sample(cp.filter(function (q) { return q.sec === si; }), 4);
+      for (var j = 0; list.length < 8 && j < 40; j++) {
+        var g2 = genFangByArticle(si);
+        if (g2) list.push(g2);
+      }
+      // 若该篇可用原文不足，用人工题补足
+      var extra = sample(cp.filter(function (q) { return q.sec !== si; }), 8).slice(0, 8 - list.length);
+      list = list.concat(extra);
+      if (list.length < 8) list = list.concat(sample(cp, 8 - list.length));
+    } else if (type === 'fang') {
+      list = sample(cp.filter(function (q) { return q.tag.indexOf('方剂') >= 0 || q.tag.indexOf('组成') >= 0; }), 2);
+      for (var k = 0; list.length < 10 && k < 40; k++) {
+        var g3 = genHerb(Math.random() < 0.55);
+        if (g3) list.push(g3);
+      }
+    } else if (type === 'herb' || type.indexOf('herbcat-') === 0) {
+      var hc = type.indexOf('herbcat-') === 0 ? type.slice(8) : null;
+      var hq = D.herbQuiz.map(function (q) { var o = JSON.parse(JSON.stringify(q)); o.key = 'hq' + Math.random().toString(36).slice(2,7); return o; });
+      list = sample(hq, hc ? 2 : 4);
+      for (var z = 0; list.length < (hc ? 8 : 10) && z < 60; z++) {
+        var hg, hr = Math.random();
+        if (hr < 0.42) hg = genHerbProperty(hc);
+        else if (hr < 0.82) hg = genHerbFunction(hc);
+        else hg = genHerbCategory();
+        if (hg) list.push(hg);
+      }
+    } else if (type === 'wrong') {
+      list = shuffle(S.quiz.wrong).slice(0, 10).map(function (w) { var o = JSON.parse(JSON.stringify(w)); o.src = 'wrong'; return o; });
+    }
+    list = shuffle(list);
+    return { type: type, list: list, idx: 0, sel: null, correctCount: 0, finished: false };
+  }
+  function startQuiz(type) {
+    if (type === 'wrong' && !S.quiz.wrong.length) { toast('错题本还是空的，先做几组测验吧'); return; }
+    ui.quiz = null;
+    var target = '#/quiz/run?type=' + type;
+    if (location.hash === target) { ui.quiz = buildQuiz(type); render(); }
+    else location.hash = target;
+  }
+  function addWrong(q) {
+    var found = false;
+    for (var i = 0; i < S.quiz.wrong.length; i++) {
+      if (S.quiz.wrong[i].key === q.key) { S.quiz.wrong[i].count = (S.quiz.wrong[i].count || 1) + 1; found = true; break; }
+    }
+    if (!found) {
+      S.quiz.wrong.unshift({ key: q.key, tag: q.tag, q: q.q, block: q.block, opts: q.opts, a: q.a, ex: q.ex, art: q.art || questionArticle(q), count: 1 });
+      if (S.quiz.wrong.length > 120) S.quiz.wrong.length = 120;
+    }
+  }
+  function removeWrong(key) {
+    S.quiz.wrong = S.quiz.wrong.filter(function (w) { return w.key !== key; });
+  }
+
+  function viewQuizHub() {
+    renderTopbar('练习', { right: '学而时习' });
+    var acc = accuracy();
+    var h = '';
+    h += '<div class="stats-grid"><div class="stat"><b>' + S.quiz.total + '</b><span>累计答题</span></div><div class="stat"><b>' + (S.quiz.total ? acc + '%' : '—') + '</b><span>正确率</span></div><div class="stat"><b>' + S.quiz.wrong.length + '</b><span>错题本</span></div></div>';
+    h += '<div class="card"><div class="card-title">随机测验 · 10 题</div><div class="small muted" style="margin-bottom:10px">综合题库：人工编写的辨证题 + 由原文与方剂自动生成的方证题、组成题、归篇题。</div><button class="btn block" onclick="App.startQuiz(\'random\')">开始随机测验</button></div>';
+    h += '<div class="card"><div class="card-title">分篇测验</div><div class="small muted" style="margin-bottom:8px">学完一篇就测一篇（每篇最多 8 题）。</div><div class="sec-quiz">';
+    D.sections.forEach(function (s) {
+      h += '<button onclick="App.startQuiz(\'sec-' + s.idx + '\')">' + esc(s.short) + '<span>' + s.from + '–' + s.to + '</span></button>';
+    });
+    h += '</div></div>';
+    h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">方剂专练</div><div class="small muted">给你方名选药味、给药味选方名 </div></div><button class="btn" onclick="App.startQuiz(\'fang\')">开始</button></div></div>';
+    h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">中药学专练</div><div class="small muted">性味归经、功效识别、分类、类药辨析与安全禁忌</div></div><button class="btn" onclick="App.startQuiz(\'herb\')">开始</button></div><div style="margin-top:9px"><a class="small muted" href="#/herb">先进入本草课程 ›</a></div></div>';
+    h += '<div class="card"><div class="card-title">背诵卡</div><div class="small muted" style="margin-bottom:10px">六经提纲、核心原文挖空自查；点一下显示答案。</div><a class="btn block ghost" href="#/quiz/cloze">打开背诵卡</a></div>';
+    h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">错题本（' + S.quiz.wrong.length + '）</div><div class="small muted">答错的题自动收录；在错题本里答对一次即移出。</div></div><button class="btn' + (S.quiz.wrong.length ? '' : ' ghost') + '" onclick="App.startQuiz(\'wrong\')">重做错题</button></div>' + (S.quiz.wrong.length ? '<div style="margin-top:10px"><button class="btn sm ghost" onclick="App.clearWrong()">清空错题本</button></div>' : '') + '</div>';
+    return h;
+  }
+  function viewQuizRun() {
+    if (!ui.quiz) return '<div class="empty"><b>测验已结束</b><a class="btn sm" href="#/quiz" style="margin-top:10px">返回练习</a></div>';
+    var qz = ui.quiz;
+    if (qz.finished) return viewQuizResult();
+    var q = qz.list[qz.idx];
+    renderTopbar('测验', { back: '#/quiz', right: (qz.idx + 1) + ' / ' + qz.list.length });
+    var pct = Math.round((qz.idx) / qz.list.length * 100);
+    var h = '<div class="quiz-card"><div class="quiz-prog"><i style="width:' + pct + '%"></i></div><span class="quiz-tag">' + esc(q.tag) + '</span><div class="quiz-q">' + q.q + '</div>';
+    if (q.block) h += '<div class="quiz-block">' + esc(q.block) + '</div>';
+    var letters = ['A', 'B', 'C', 'D'];
+    q.opts.forEach(function (o, i) {
+      var cls = 'opt';
+      if (qz.sel !== null) {
+        if (i === q.a) cls += ' right';
+        if (i === qz.sel && qz.sel !== q.a) cls += ' wrong';
+      }
+      h += '<button class="' + cls + '" onclick="App.quizChoose(' + i + ')"><span class="ol">' + letters[i] + '</span><span>' + esc(o) + '</span></button>';
+    });
+    if (qz.sel !== null) {
+      var ok = qz.sel === q.a;
+      h += '<div class="explain"><b>' + (ok ? '答对了' : '答错了') + '</b>　' + q.ex + '</div>';
+      var qaid = q.art || questionArticle(q);
+      if (qaid) h += huInline(qaid, 96);
+      h += '<div style="margin-top:12px"><button class="btn block" onclick="App.quizNext()">' + (qz.idx === qz.list.length - 1 ? '查看结果' : '下一题') + '</button></div>';
+    }
+    h += '</div>';
+    return h;
+  }
+  function viewQuizResult() {
+    var qz = ui.quiz;
+    var total = qz.list.length, c = qz.correctCount;
+    var herbMode = qz.type === 'herb' || qz.type.indexOf('herbcat-') === 0;
+    var msg = c === total ? '全对！这一组你已经拿下了。' : c >= total * 0.8 ? '很好，再巩固一下错题就圆满。' : c >= total * 0.6 ? (herbMode ? '基础不错，错题要回看药卡和类药辨析。' : '基础不错，错题要回看原文再理解。') : (herbMode ? '别急，先回到本草药卡，把性味、功效和禁忌再串一遍。' : '别急，先回到原文和方剂卡片，把这一组涉及的条文读一遍。');
+    var h = '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">本组得分</div><div class="score">' + c + '<small> / ' + total + '</small></div><div class="msg">' + msg + '</div><div class="btns"><button class="btn" onclick="App.startQuiz(\'' + qz.type + '\')">再来一组</button><a class="btn ghost" href="#/quiz">返回练习</a></div></div>';
+    if (qz.type === 'wrong' && S.quiz.wrong.length === 0) h += '<div class="card small muted" style="text-align:center">错题本已清空，漂亮！</div>';
+    return h;
+  }
+
+  /* ---------- cloze ---------- */
+  function buildCloze() {
+    var cards = D.cloze.map(function (c) {
+      var a = ART[c.id];
+      return { id: c.id, hide: c.hide, hint: c.hint, text: a.text, blanked: a.text.replace(c.hide, '＿＿＿'), note: a.note || '' };
+    });
+    return { order: cards, idx: 0, revealed: false, finished: false };
+  }
+  function viewCloze() {
+    if (!ui.cloze) ui.cloze = buildCloze();
+    var cz = ui.cloze;
+    renderTopbar('背诵卡', { back: '#/quiz', right: (Math.min(cz.idx + 1, cz.order.length)) + ' / ' + cz.order.length });
+    if (cz.finished) {
+      return '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">本轮背诵完成</div><div class="score">' + cz.order.length + '<small> 张</small></div><div class="msg">明日再来，按 1–2–4–7–15 天间隔复习。</div><div class="btns"><button class="btn" onclick="App.clozeRestart()">再背一轮</button><a class="btn ghost" href="#/quiz">返回练习</a></div></div>';
+    }
+    var c = cz.order[cz.idx];
+    var h = '';
+    h += '<div class="cloze-card" onclick="App.clozeReveal()"><div class="cn">第 ' + c.id + ' 条 · 补全原文</div><div class="ct">' + esc(cz.revealed ? c.text : c.blanked).replace(/＿＿＿/g, '<span class="blank">' + (cz.revealed ? esc(c.hide) : '　') + '</span>') + '</div>' +
+      (cz.revealed ? '<div class="ans">' + esc(c.hide) + '</div>' : '<div class="hint">' + esc(c.hint) + '　·　点卡片显示答案</div>') + '</div>';
+    if (!cz.revealed) h += '<button class="btn block" onclick="App.clozeReveal()">显示答案</button>';
+    else h += '<div class="row"><button class="btn ghost grow" onclick="App.clozeNext(false)">没记住</button><button class="btn grow" onclick="App.clozeNext(true)">记住了 · 下一张</button></div>';
+    if (cz.revealed) h += huInline(c.id, 100);
+    h += '<div class="card small muted" style="margin-top:12px;text-align:center">' + (cz.revealed && c.note ? '导读：' + esc(c.note) : '提示：' + esc(c.hint) + '　·　点卡片显示答案') + '</div>';
+    return h;
+  }
+
+  /* ---------- me ---------- */
+  function viewMe() {
+    renderTopbar('我的修习', { right: '本地记录' });
+    var learned = learnedCount(), mastered = masteredCount();
+    var h = '';
+    h += '<div class="stats-grid"><div class="stat"><b>' + learned + '</b><span>已学条文 / 398</span></div><div class="stat"><b>' + mastered + '</b><span>已掌握</span></div><div class="stat"><b>' + streak() + '</b><span>连续打卡</span></div></div>';
+
+    h += '<div class="card"><div class="card-title">学习覆盖率</div><div class="row"><span class="small muted" style="width:64px">已学</span><div class="grow"><div class="bar"><i style="width:' + (learned / 398 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(learned / 398 * 100) + '%</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="small muted" style="width:64px">已掌握</span><div class="grow"><div class="bar red"><i style="width:' + (mastered / 398 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(mastered / 398 * 100) + '%</span></div></div>';
+
+    // heatmap 84 days
+    var cells = '';
+    var startD = addDays(todayStr(), -83);
+    for (var i = 0; i < 84; i++) {
+      var ds = addDays(startD, i);
+      var a = S.checkin[ds];
+      var v = a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) : 0;
+      var lv = v === 0 ? '' : v < 3 ? 'l1' : v < 8 ? 'l2' : v < 16 ? 'l3' : 'l4';
+      cells += '<i class="' + lv + '" title="' + ds + ' 活动 ' + v + '"></i>';
+    }
+    h += '<div class="card"><div class="card-title">修习日历 <span class="small muted" style="font-weight:400;margin-left:auto">近 12 周</span></div><div class="heat">' + cells + '</div><div class="heat-legend">少 <i style="background:rgba(120,95,60,.09)"></i><i style="background:rgba(63,107,87,.25)"></i><i style="background:rgba(63,107,87,.48)"></i><i style="background:rgba(63,107,87,.72)"></i><i style="background:#2f5a45"></i> 多</div></div>';
+
+    h += '<div class="card"><div class="card-title">学习数据</div>' +
+      '<div class="list-link"><span>测验正确率</span><span class="r">' + (S.quiz.total ? accuracy() + '%（' + S.quiz.correct + '/' + S.quiz.total + '）' : '还没有测验记录') + '</span></div>' +
+      '<div class="list-link"><span>错题本</span><span class="r">' + S.quiz.wrong.length + ' 题</span></div>' +
+      '<div class="list-link"><span>收藏条文</span><span class="r">' + favCount() + ' 条</span></div>' +
+      '<div class="list-link"><span>中药学进度</span><span class="r">' + herbLearnedCount() + ' 已学 · ' + herbMasteredCount() + ' 掌握 / 150</span></div>' +
+      '<div class="list-link"><span>收藏药材</span><span class="r">' + Object.keys(S.herb.fav).length + ' 味</span></div>' +
+      '<div class="list-link"><span>已写笔记</span><span class="r">' + (Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).length + Object.keys(S.herb.notes).filter(function (k) { return S.herb.notes[k] && S.herb.notes[k].trim(); }).length) + ' 条</span></div></div>';
+
+    // notes
+    var noteIds = Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).sort(function (x, y) { return y - x; });
+    if (noteIds.length) {
+      h += '<div class="card"><div class="card-title">我的笔记</div>';
+      noteIds.slice(0, 8).forEach(function (k) {
+        h += '<a class="rel-art" href="#/read/' + k + '"><span class="rn">第' + k + '条</span><span class="rt">' + esc(S.notes[k]) + '</span></a>';
+      });
+      h += '</div>';
+    }
+    var herbNoteNames = Object.keys(S.herb.notes).filter(function (k) { return S.herb.notes[k] && S.herb.notes[k].trim(); });
+    if (herbNoteNames.length) {
+      h += '<div class="card"><div class="card-title">本草笔记</div>' + herbNoteNames.slice(0, 8).map(function (name) { return '<a class="rel-art" href="' + herbLink(name) + '"><span class="rn">' + esc(name) + '</span><span class="rt">' + esc(S.herb.notes[name]) + '</span></a>'; }).join('') + '</div>';
+    }
+    var favIds = Object.keys(S.fav).sort(function (x, y) { return y - x; });
+    if (favIds.length) {
+      h += '<div class="card"><div class="card-title">我的收藏</div>' + favIds.slice(0, 12).map(function (id) {
+        var a = ART[id]; if (!a) return '';
+        return '<a class="rel-art" href="#/read/' + id + '"><span class="rn">第' + id + '条</span><span class="rt">' + esc(a.text) + '</span></a>';
+      }).join('') + '</div>';
+    }
+
+    h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
+      '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
+
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v3.0 · 胡希恕条文解读版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    return h;
+  }
+
+  /* =====================================================
+     RENDER / EVENTS
+     ===================================================== */
+  function setActiveTab(tab) {
+    var els = document.querySelectorAll('#tabbar .tab');
+    for (var i = 0; i < els.length; i++) {
+      els[i].classList.toggle('active', els[i].getAttribute('data-tab') === tab);
+    }
+  }
+  function render() {
+    var raw = location.hash.replace(/^#\/?/, '');
+    var qi = raw.indexOf('?');
+    var qs = {};
+    var path = raw;
+    if (qi >= 0) {
+      path = raw.slice(0, qi);
+      raw.slice(qi + 1).split('&').forEach(function (kv) { var p = kv.split('='); qs[p[0]] = decodeURIComponent(p[1] || ''); });
+    }
+    var parts = path.split('/').filter(function (x) { return x !== ''; });
+    var root = parts[0] || 'home';
+    var html = '', tab = root;
+    var keepScroll = false;
+
+    if (root === 'home') { html = viewHome(); }
+    else if (root === 'read') {
+      if (parts[1]) { html = viewArticle(parseInt(parts[1], 10)); }
+      else { html = viewRead(); }
+    }
+    else if (root === 'fang') {
+      if (parts[1] !== undefined && parts[1] !== '') { html = viewFangDetail(parseInt(parts[1], 10)); }
+      else { html = viewFangList(); }
+    }
+    else if (root === 'herb') {
+      var hp = parts[1] || '';
+      if (hp === 'all') html = viewHerbLibrary();
+      else if (hp === 'cat') html = viewHerbCategory(parts[2]);
+      else if (hp === 'detail') html = viewHerbDetail(decodeURIComponent(parts.slice(2).join('/')));
+      else if (hp === 'theory') html = viewHerbTheory(parts[2]);
+      else if (hp === 'compare') html = viewHerbCompare();
+      else if (hp === 'plan') html = viewHerbPlan();
+      else if (hp === 'day') html = viewHerbDay(parseInt(parts[2], 10));
+      else html = viewHerbHub();
+    }
+    else if (root === 'sys') {
+      var sub = parts[1] || '';
+      if (sub === 'liujing') html = viewLiujing();
+      else if (sub === 'method') html = viewMethod();
+      else if (sub === 'plan') html = viewPlan();
+      else if (sub === 'glossary') html = viewGlossary();
+      else if (sub === 'about') html = viewAbout();
+      else html = viewSys();
+    }
+    else if (root === 'quiz') {
+      if (parts[1] === 'run') {
+        var type = qs.type || 'random';
+        if (!ui.quiz || ui.quiz.type !== type) ui.quiz = buildQuiz(type);
+        html = viewQuizRun();
+      }
+      else if (parts[1] === 'cloze') { html = viewCloze(); }
+      else html = viewQuizHub();
+    }
+    else if (root === 'me') { html = viewMe(); }
+    else if (root === 'search') { html = viewSearch(); }
+    else { html = viewHome(); tab = 'home'; }
+
+    document.getElementById('view').innerHTML = html;
+    setActiveTab(tab);
+    if (tab === 'read' && !parts[1]) {
+      var rc = document.getElementById('read-count');
+      if (rc) rc.textContent = readCountText();
+    }
+    if (tab === 'herb' && parts[1] === 'all') {
+      var hc = document.getElementById('herb-count');
+      if (hc) hc.textContent = '共 ' + document.querySelectorAll('#herb-list .herb-item').length + ' 味' + (ui.herbQ ? ' · 关键词「' + ui.herbQ + '」' : '');
+    }
+    window.scrollTo(0, 0);
+  }
+  function rerenderInPlace() {
+    var y = window.scrollY;
+    var raw = location.hash.replace(/^#\/?/, '');
+    var parts = raw.split('?')[0].split('/').filter(function (x) { return x !== ''; });
+    if (parts[0] === 'quiz' && parts[1] === 'run') {
+      document.getElementById('view').innerHTML = viewQuizRun();
+      window.scrollTo(0, y);
+    } else if (parts[0] === 'read' && parts[1]) {
+      document.getElementById('view').innerHTML = viewArticle(parseInt(parts[1], 10));
+      window.scrollTo(0, y);
+    } else if (parts[0] === 'fang' && parts[1] !== undefined) {
+      document.getElementById('view').innerHTML = viewFangDetail(parseInt(parts[1], 10));
+      window.scrollTo(0, y);
+    } else if (parts[0] === 'herb' && parts[1] === 'detail') {
+      document.getElementById('view').innerHTML = viewHerbDetail(decodeURIComponent(parts.slice(2).join('/')));
+      window.scrollTo(0, y);
+    } else render();
+  }
+
+  window.addEventListener('hashchange', function () {
+    if (location.hash.indexOf('#/quiz/run') !== 0) { /* keep quiz when navigating inside */ }
+    render();
+  });
+
+  var App = {
+    goRead: function (id) { App.introGo(); location.hash = '#/read/' + id; },
+    introGo: function () { record().learn = Math.max(record().learn, 1); save(); location.hash = '#/sys/liujing'; },
+    filterRead: function (v) {
+      ui.readQ = v;
+      var el = document.getElementById('read-list'); if (el) el.innerHTML = renderReadList();
+      var rc = document.getElementById('read-count'); if (rc) rc.textContent = readCountText();
+      var cl = document.getElementById('read-clear'); if (cl) cl.style.display = v ? 'inline' : 'none';
+    },
+    clearReadQ: function () { ui.readQ = ''; render(); },
+    setReadSec: function (v) { ui.readSec = String(v); render(); },
+    setReadStatus: function (v) { ui.readStatus = v; render(); },
+    setFangGroup: function (v) { ui.fangGroup = v; render(); },
+    setHerbCat: function (v) { ui.herbCat = v; render(); },
+    setHerbScope: function (v) { ui.herbScope = v; render(); },
+    filterHerb: function (v) {
+      ui.herbQ = v;
+      var el = document.getElementById('herb-list'); if (el) el.innerHTML = renderHerbList();
+      var hc = document.getElementById('herb-count'); if (hc) hc.textContent = '共 ' + document.querySelectorAll('#herb-list .herb-item').length + ' 味 · 关键词「' + v + '」';
+    },
+    setHerbLearn: function (name, v) {
+      S.herb.learn[name] = v;
+      if (v > 0) {
+        var t = todayStr();
+        if (S.herb.learnAt[name] !== t) { S.herb.learnAt[name] = t; record().herb = (record().herb || 0) + 1; }
+      }
+      save(); rerenderInPlace();
+    },
+    toggleHerbFav: function (name) {
+      if (S.herb.fav[name]) delete S.herb.fav[name]; else S.herb.fav[name] = 1;
+      save(); rerenderInPlace();
+    },
+    saveHerbNote: function (name, v) {
+      if (v && v.trim()) S.herb.notes[name] = v; else delete S.herb.notes[name];
+      save();
+    },
+    setHerbStart: function (v) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      S.herb.start = v; save(); toast('本草计划日期已更新'); render();
+    },
+    filterFang: function (v) {
+      ui.fangQ = v;
+      var el = document.getElementById('fang-list'); if (el) el.innerHTML = renderFangList();
+    },
+    filterGlossary: function (v) {
+      ui.glossaryQ = v;
+      var el = document.getElementById('gloss-list'); if (el) el.innerHTML = renderGlossary();
+    },
+    doSearch: function (v) {
+      ui.searchQ = v;
+      var el = document.getElementById('search-res'); if (el) el.innerHTML = renderSearchResults();
+    },
+    setLearn: function (id, v) {
+      S.learn[id] = v;
+      if (v > 0) {
+        var t = todayStr();
+        if (S.learnAt[id] !== t) { S.learnAt[id] = t; record().learn = (record().learn || 0) + 1; }
+      }
+      save();
+      rerenderInPlace();
+    },
+    toggleFav: function (id) {
+      if (S.fav[id]) delete S.fav[id]; else S.fav[id] = 1;
+      save(); rerenderInPlace();
+    },
+    saveNote: function (id, v) {
+      if (v && v.trim()) S.notes[id] = v; else delete S.notes[id];
+      save();
+    },
+    startQuiz: startQuiz,
+    quizChoose: function (i) {
+      var qz = ui.quiz; if (!qz || qz.finished || qz.sel !== null) return;
+      qz.sel = i;
+      var q = qz.list[qz.idx];
+      var ok = i === q.a;
+      var a = record(); a.quiz = (a.quiz || 0) + 1;
+      S.quiz.total++; if (ok) { S.quiz.correct++; qz.correctCount++; }
+      if (ok) { if (qz.type === 'wrong') removeWrong(q.key); }
+      else addWrong(q);
+      save();
+      rerenderInPlace();
+      var ex = document.querySelector('.explain'); if (ex) { try { ex.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { } }
+    },
+    quizNext: function () {
+      var qz = ui.quiz; if (!qz) return;
+      if (qz.idx === qz.list.length - 1) {
+        qz.finished = true;
+        S.quiz.history.unshift({ date: todayStr(), type: qz.type, score: qz.correctCount, total: qz.list.length });
+        if (S.quiz.history.length > 30) S.quiz.history.length = 30;
+        save();
+      } else { qz.idx++; qz.sel = null; }
+      document.getElementById('view').innerHTML = viewQuizRun();
+      window.scrollTo(0, 0);
+    },
+    clearWrong: function () {
+      if (window.confirm('确定清空错题本吗？')) { S.quiz.wrong = []; save(); render(); }
+    },
+    clozeReveal: function () {
+      var cz = ui.cloze; if (!cz || cz.finished || cz.revealed) return;
+      cz.revealed = true;
+      var a = record(); a.cloze = (a.cloze || 0) + 1;
+      S.cloze.total = (S.cloze.total || 0) + 1;
+      save();
+      document.getElementById('view').innerHTML = viewCloze();
+    },
+    clozeNext: function (known) {
+      var cz = ui.cloze; if (!cz) return;
+      cz.idx++; cz.revealed = false;
+      if (cz.idx >= cz.order.length) cz.finished = true;
+      document.getElementById('view').innerHTML = viewCloze();
+      window.scrollTo(0, 0);
+    },
+    clozeRestart: function () { ui.cloze = buildCloze(); document.getElementById('view').innerHTML = viewCloze(); window.scrollTo(0, 0); },
+    setStart: function (v) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
+      S.start = v; save(); toast('开始日期已更新'); render();
+    },
+    resetAll: function () {
+      if (window.confirm('确定重置全部学习数据吗？进度、笔记、错题都会清空，且无法恢复。')) {
+        S = JSON.parse(JSON.stringify(DEFAULT));
+        ui.quiz = null; ui.cloze = null;
+        save(); toast('已重置'); location.hash = '#/home'; render();
+      }
+    }
+  };
+  window.App = App;
+
+  if (!location.hash) location.hash = '#/home';
+  render();
+})();
