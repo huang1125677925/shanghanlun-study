@@ -936,8 +936,9 @@
 
   function view3D(qs) {
     qs = qs || {};
-    var initMer = qs.mer && MER[qs.mer] ? qs.mer : 'all';
-    var initPoint = qs.point && PM[qs.point] ? qs.point : '';
+    var hasPointQuery = qs.point !== undefined;
+    var initMer = qs.mer && MER[qs.mer] ? qs.mer : (hasPointQuery ? 'all' : (gui.activeMer || 'all'));
+    var initPoint = hasPointQuery ? (qs.point && PM[qs.point] ? qs.point : '') : (gui.selectedCode || '');
     if (initPoint) initMer = PM[initPoint].m;
     gui.activeMer = initMer;
     gui.selectedCode = initPoint;

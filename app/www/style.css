@@ -762,3 +762,7 @@ details.wk .wb .cl{display:inline-block;margin:2px 5px 2px 0;padding:1px 9px;bor
   .fc-common-head,.fc-common-row{grid-template-columns:minmax(0,.95fr) minmax(0,1fr) minmax(0,1fr);gap:5px}
   .fc-unique-side{padding:9px}.fc-unique-side h4{flex-wrap:wrap}.fc-unique-side h4>em{margin-left:0}
 }
+
+/* ---------- stateful navigation (v4.2) ---------- */
+#topbar button.back{padding:0;margin:0;font-family:var(--sans);font-weight:400;line-height:1;cursor:pointer;-webkit-appearance:none;appearance:none}
+#topbar button.back:active{background:var(--paper2);transform:scale(.96)}

@@ -209,6 +209,48 @@
     quiz: null, cloze: null
   };
 
+  /* 全局导航：返回来源页，而不是固定回模块首页；按历史项恢复滚动位置。 */
+  var navCurrent = { idx: 0, hash: '', y: 0 };
+  var navPositions = {};
+  var navPendingY = null;
+  function navStateIndex(st) {
+    return st && Number.isInteger(st.shlNav) && st.shlNav >= 0 ? st.shlNav : -1;
+  }
+  function saveNavCurrent() {
+    if (!navCurrent) return;
+    navCurrent.hash = location.hash || '#/home';
+    navCurrent.y = Math.max(0, window.scrollY || 0);
+    navPositions[navCurrent.idx] = navCurrent.y;
+    if (history.replaceState && navStateIndex(history.state) === navCurrent.idx) {
+      var st = {};
+      for (var k in history.state) st[k] = history.state[k];
+      st.shlY = navCurrent.y;
+      history.replaceState(st, '', location.href);
+    }
+  }
+  function replaceNavUrl(url) {
+    var st = history.state && navStateIndex(history.state) >= 0 ? history.state : { shlNav: navCurrent.idx, shlY: window.scrollY || 0 };
+    if (history.replaceState) history.replaceState(st, '', url);
+    else location.hash = url;
+    navCurrent.hash = url;
+  }
+  function navBack(fallback) {
+    if (navCurrent.idx > 0 && history.back) {
+      saveNavCurrent();
+      history.back();
+      return;
+    }
+    var target = fallback || '#/home';
+    if ((location.hash || '#/home') === target) return;
+    navPositions = { 0: 0 };
+    navCurrent = { idx: 0, hash: target, y: 0 };
+    navPendingY = 0;
+    if (history.replaceState) {
+      history.replaceState({ shlNav: 0, shlY: 0 }, '', target);
+      render();
+    } else location.hash = target;
+  }
+
   /* =====================================================
      VIEWS
      ===================================================== */
@@ -217,7 +259,7 @@
     opts = opts || {};
     var tb = document.getElementById('topbar');
     var html = '';
-    if (opts.back) html += '<a class="back" href="' + opts.back + '" aria-label="返回">‹</a>';
+    if (opts.back) html += "<button type=\"button\" class=\"back\" data-fallback=\"" + esc(opts.back) + "\" onclick=\"SH.navBack(this.getAttribute('data-fallback'))\" aria-label=\"返回来源页\">‹</button>";
     else html += '<span class="seal">伤</span>';
     html += '<span class="tb-title">' + esc(title) + '</span>';
     if (opts.right) html += '<span class="tb-sub">' + opts.right + '</span>';
@@ -774,6 +816,7 @@
       '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
+      '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
@@ -1311,7 +1354,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v4.1 · 方剂对比版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；新增任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v4.2 · 全局导航优化版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1410,7 +1453,12 @@
       var hc = document.getElementById('herb-count');
       if (hc) hc.textContent = '共 ' + document.querySelectorAll('#herb-list .herb-item').length + ' 味' + (ui.herbQ ? ' · 关键词「' + ui.herbQ + '」' : '');
     }
-    window.scrollTo(0, 0);
+    var targetY = navPendingY === null ? 0 : navPendingY;
+    navPendingY = null;
+    window.scrollTo(0, targetY);
+    navCurrent.hash = location.hash || '#/home';
+    navCurrent.y = targetY;
+    navPositions[navCurrent.idx] = targetY;
     if (meridianView && window.Jingluo && Jingluo.afterRender) { try { Jingluo.afterRender(meridianView); } catch (e) { } }
   }
   function rerenderInPlace() {
@@ -1442,9 +1490,32 @@
   }
 
   window.addEventListener('hashchange', function () {
-    if (location.hash.indexOf('#/quiz/run') !== 0) { /* keep quiz when navigating inside */ }
+    var st = history.state;
+    var idx = navStateIndex(st);
+    if (idx < 0) {
+      /* 普通内部链接或直接 hash 赋值：新建一个应用历史项。 */
+      idx = navCurrent.idx + 1;
+      navPendingY = 0;
+      navPositions[idx] = 0;
+      if (history.replaceState) history.replaceState({ shlNav: idx, shlY: 0 }, '', location.href);
+    } else {
+      /* 系统返回/前进或页面返回：恢复该历史项离开时的位置。 */
+      navPendingY = navPositions[idx] !== undefined ? navPositions[idx] : Math.max(0, st.shlY || 0);
+      navPositions[idx] = navPendingY;
+    }
+    navCurrent = { idx: idx, hash: location.hash || '#/home', y: navPendingY || 0 };
     render();
   });
+  window.addEventListener('scroll', function () {
+    if (!navCurrent) return;
+    navCurrent.y = Math.max(0, window.scrollY || 0);
+    navPositions[navCurrent.idx] = navCurrent.y;
+  }, { passive: true });
+  window.addEventListener('pagehide', saveNavCurrent);
+  document.addEventListener('click', function (e) {
+    var a = e.target && e.target.closest ? e.target.closest('a[href^="#/"]') : null;
+    if (a) saveNavCurrent();
+  }, true);
 
   var App = {
     goRead: function (id) { App.introGo(); location.hash = '#/read/' + id; },
@@ -1489,12 +1560,12 @@
     setFangCompare: function (side, value) {
       var id = validFangId(value); if (id < 0 || (side !== 'a' && side !== 'b')) return;
       ui.fangCompare[side] = id;
-      if (history.replaceState) history.replaceState(null, '', fangCompareUrl(ui.fangCompare.a, ui.fangCompare.b));
+      replaceNavUrl(fangCompareUrl(ui.fangCompare.a, ui.fangCompare.b));
       render();
     },
     swapFangCompare: function () {
       var t = ui.fangCompare.a; ui.fangCompare.a = ui.fangCompare.b; ui.fangCompare.b = t;
-      if (history.replaceState) history.replaceState(null, '', fangCompareUrl(ui.fangCompare.a, ui.fangCompare.b));
+      replaceNavUrl(fangCompareUrl(ui.fangCompare.a, ui.fangCompare.b));
       render();
     },
     chooseFangCompare: function (a, b) {
@@ -1591,10 +1662,20 @@
   window.App = App;
   window.SH = {
     getS: function () { return S; }, esc: esc, save: save, record: record, todayStr: todayStr,
-    toast: toast, renderTopbar: renderTopbar, rerender: rerenderInPlace, render: render,
+    toast: toast, renderTopbar: renderTopbar, rerender: rerenderInPlace, render: render, navBack: navBack,
     addDays: addDays, diffDays: diffDays, clamp: clamp
   };
 
+  if (!location.hash && history.replaceState) history.replaceState({ shlNav: 0, shlY: 0 }, '', '#/home');
   if (!location.hash) location.hash = '#/home';
+  var initialNavIdx = navStateIndex(history.state);
+  if (initialNavIdx < 0) {
+    initialNavIdx = 0;
+    if (history.replaceState) history.replaceState({ shlNav: 0, shlY: 0 }, '', location.href);
+  }
+  var initialY = initialNavIdx > 0 && history.state ? Math.max(0, history.state.shlY || 0) : 0;
+  navCurrent = { idx: initialNavIdx, hash: location.hash || '#/home', y: initialY };
+  navPositions[initialNavIdx] = initialY;
+  navPendingY = initialY;
   render();
 })();
