@@ -1,0 +1,29 @@
+name: build-apk
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Build and validate APK
+        run: |
+          export ANDROID_BUILD_TOOLS_DIR="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          export ANDROID_PLATFORM_JAR="$ANDROID_HOME/platforms/android-34/android.jar"
+          bash scripts/build_apk.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shanghanlun-study-unsigned-apk
+          path: dist/*-unsigned.apk
+          retention-days: 14
