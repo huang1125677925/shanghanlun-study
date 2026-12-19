@@ -1,8 +1,8 @@
 # 伤寒论修习
 
-一款面向初学者的《伤寒论》与中药学离线学习安卓 App。当前版本 **v3.2**，包名 `com.chuangge.shanghanlun`。
+一款面向中医初学者的离线学习安卓 App：以《伤寒论》398 条原文与胡希恕解读为主线，配套中药学 150 味药、六经方证、84 天学习计划；**v4.0** 新增「经络穴位」模块，提供可旋转的离线 3D 人体、十四经脉、362 经穴与《针灸大成》辅助讲解。包名 `com.chuangge.shanghanlun`。
 
-![伤寒论修习](docs/images/app-v3.png)
+![伤寒论修习](docs/images/app-v4.png)
 
 ## 已实现的模块
 
@@ -10,29 +10,39 @@
 - **胡希恕解读**：398 条学习精编与辨证要点，接入条文详情、每日一条、搜索、背诵卡和测验解析；附公开讲稿来源。
 - **六经与方证**：六经八纲对照、六经传变、类方比较、113 首方剂及方药互查。
 - **中药学**：150 味药、22 个分类、7 课药性总论、16 组类药辨析和 56 天学习计划。
-- **学习系统**：84 天伤寒论计划、每日任务、背诵卡、随机与专项测验、错题本、连续打卡。
-- **完全离线**：条文、方剂、药材和解读均内置；只有打开外部资料来源时才需要网络。
+- **经络穴位（v4.0）**：十四经脉、362 经穴（含印堂）、671 个三维坐标、66 段体表经线、20 条骨度分寸。支持 3D 拖动旋转/缩放、正背左右视图、经脉筛选、穴位搜索与点选定位；每穴附 GB/T 12346-2021 国标定位、现代主治关键词、特定穴标签、风险提示、《针灸大成》考正穴法与主治原文，可标记在学/已掌握、收藏、写笔记。另含《针灸大成》8 篇选读、入门六讲、经穴速查与经络自测。
+- **学习系统**：84 天伤寒论计划、每日任务、背诵卡、随机与专项测验、错题本、连续打卡；经络学习同样计入进度与每日活动值。
+- **完全离线**：条文、方剂、药材、解读、三维模型、经线与古籍选读均内置；只有主动打开外部资料来源时才需要网络。
 
-> 本项目仅用于经典学习与知识整理，不构成诊断、处方或用药建议。
+> 本项目仅用于中医经典、中药学与经络腧穴学习，不构成诊断、处方、用药或自行针刺/艾灸指导。三维模型为示意，不能替代国家标准定位与执业医师取穴。
 
 ## 下载
 
 - 安卓安装包见 [Releases](https://github.com/huang1125677925/shanghanlun-study/releases)。
-- 覆盖升级时使用相同签名的安装包，**不要先卸载旧版**，以免清除本地学习记录。
+- 覆盖升级时使用同一签名的安装包，**不要先卸载旧版**，以免清除本地学习记录。
+- 数据键 `shl_state_v2` 沿用至 v4.0；旧版学习记录会在首次加载时自动补齐经络字段。
 
 ## 仓库结构
 
 ```text
-app/www/                 离线单页应用（HTML / CSS / JavaScript）
-android/                 原生 WebView 安卓壳、资源与清单
-build/                   内容源数据、整理脚本和构建后的数据
-scripts/build_apk.sh     便携 APK 构建脚本
-scripts/validate_data.py 内容完整性检查
-docs/images/             README 预览图
-.github/workflows/       自动构建与数据校验
+app/www/                     离线单页应用（HTML / CSS / JavaScript）
+  three.min.js, GLTFLoader.js  Three.js r128 离线依赖（MIT）
+  jingluo_data.js             生成的经络穴位数据
+  jingluo_model.js            内嵌的离线 GLB 人体模型（base64）
+  jingluo_ui.js               经络模块 UI、3D 查看器、测验与路由
+android/                     原生 WebView 安卓壳、资源与清单
+build/                       内容源数据、整理脚本和生成数据
+  jingluo_sources.json        经络/古籍源数据（由标准与公开资料整理）
+  jingluo_skin.glb            简化皮肤模型（来自 Acu361 / Z-Anatomy）
+  build_jingluo.py            生成 jingluo_data.js
+  build_jingluo_model.py      将 GLB 内嵌为 jingluo_model.js
+scripts/build_apk.sh         便携 APK 构建脚本（含数据生成与资源同步）
+scripts/validate_data.py     内容完整性与资源同步检查
+docs/images/                 README 预览图
+.github/workflows/           自动构建与数据校验
 ```
 
-`app/www/data.js` 是生成文件。迭代条文、药材或课程时，优先修改 `build/` 中的源数据或内容脚本，再重新生成，避免只改生成文件后被覆盖。
+`app/www/data.js`、`app/www/jingluo_data.js`、`app/www/jingluo_model.js` 是生成文件。迭代内容时，优先修改 `build/` 中的源数据或脚本后重新生成，避免只改生成文件被覆盖。
 
 ## 本地预览
 
@@ -42,25 +52,31 @@ docs/images/             README 预览图
 python3 -m http.server 8765 --directory app/www
 ```
 
-浏览器访问 `http://127.0.0.1:8765`。
+浏览器访问 `http://127.0.0.1:8765`。经络页建议使用支持 WebGL 的浏览器（Chrome / Edge / Safari）；不支持 WebGL 时会自动回退为文字版经穴速查提示，不影响阅读与检索。
 
 ## 重新生成应用数据
 
 ```bash
 python3 build/build_data.py
+python3 build/build_jingluo.py
+python3 build/build_jingluo_model.py
 python3 scripts/validate_data.py
 ```
 
-该命令会同步生成 `app/www/data.js`。APK 构建脚本还会把它复制到 `android/assets/www/`。
+- `build_data.py` 生成 `app/www/data.js`；
+- `build_jingluo.py` 读取 `build/jingluo_sources.json` 生成 `app/www/jingluo_data.js`；
+- `build_jingluo_model.py` 将 `build/jingluo_skin.glb` 内嵌为 `app/www/jingluo_model.js`；
+- `validate_data.py` 校验 398 原文、398 解读、113 方、150 药、84 天、56 天，以及 14 经、362 穴、671 坐标、66 段经线、8 篇选读、6 讲、20 条骨度，并检查 `app/www` 与 `android/assets/www` 逐字节同步与 GLB 魔数。
+- APK 构建脚本会自动运行上述步骤，并把全部前端资源复制到 `android/assets/www/`。
 
 ### 内容维护脚本
 
 - `build/prep_data.py`：清洗条文与方剂，生成 `clean_core.json`。
 - `build/build_herbs.py`：重新整理药材内容，需要 `requests`、`beautifulsoup4`，会访问公开药典接口。
 - `build/build_hu.py`：维护胡希恕条文学习精编。
-- `build/build_data.py`：合并全部内容并生成 App 数据；日常迭代主要使用此脚本。
+- `build/build_jingluo.py` / `build/build_jingluo_model.py`：维护经络源数据与离线 3D 模型资源；源数据已整理入库，正常构建无需联网。
 
-原始讲稿下载缓存不进入公开仓库。仓库已保留当前整理后的 `hu_notes.json` 与 `herbs_built.json`，因此正常构建 App 不需要重新抓取网站。
+原始讲稿下载缓存不进入公开仓库。仓库已保留当前整理后的源数据与生成结果，因此正常构建 App 不需要重新抓取网站。
 
 ## 构建 APK
 
@@ -118,14 +134,14 @@ bash scripts/build_apk.sh
 
 每次 push 和 pull request 都会运行 GitHub Actions：
 
-- 重新生成并校验 398 条、398 条解读、113 方和 150 味药数据；
-- 检查 JavaScript 语法；
+- 重新生成并校验 398 条、398 条解读、113 方和 150 味药数据，以及 14 经、362 穴的经络数据与离线 3D 资源；
+- 检查 `app.js`、`jingluo_ui.js` 的 JavaScript 语法；
 - 构建未签名 APK，并作为 workflow artifact 保存。
 
-正式 Release 的签名 APK仍应在受控环境中构建，不建议把正式私钥直接放入公开仓库。
+正式 Release 的签名 APK 仍应在受控环境中构建，不建议把正式私钥直接放入公开仓库。
 
 ## 内容来源与许可证
 
-内容来源、精编方式和版权说明见 [NOTICE.md](NOTICE.md)。
+内容来源、精编方式和版权说明见 [NOTICE.md](NOTICE.md)。经络三维坐标、经线与皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）与 BodyParts3D（CC BY-SA 2.1 Japan）；Three.js r128 为 MIT。
 
 当前仓库**尚未选择开源许可证**。代码公开不代表放弃版权；在接受外部贡献或二次分发前，建议另行确定合适的代码许可证与内容使用条款。

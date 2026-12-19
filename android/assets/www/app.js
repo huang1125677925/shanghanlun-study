@@ -134,7 +134,8 @@
     start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {}, checkin: {},
     quiz: { total: 0, correct: 0, wrong: [], history: [] },
     cloze: { total: 0 },
-    herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} }
+    herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} },
+    jingluo: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } }
   };
   function loadState() {
     try {
@@ -149,6 +150,12 @@
       ['start', 'learn', 'learnAt', 'fav', 'notes'].forEach(function (k) {
         if (s.herb[k] === undefined) s.herb[k] = JSON.parse(JSON.stringify(DEFAULT.herb[k]));
       });
+      if (!s.jingluo) s.jingluo = JSON.parse(JSON.stringify(DEFAULT.jingluo));
+      ['learn', 'learnAt', 'fav', 'notes'].forEach(function (k) {
+        if (!s.jingluo[k] || typeof s.jingluo[k] !== 'object') s.jingluo[k] = {};
+      });
+      if (!s.jingluo.quiz) s.jingluo.quiz = { total: 0, correct: 0, history: [] };
+      if (!s.jingluo.quiz.history) s.jingluo.quiz.history = [];
       return s;
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
   }
@@ -157,8 +164,10 @@
   function save() { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { } }
   function record() {
     var t = todayStr();
-    if (!S.checkin[t]) S.checkin[t] = { learn: 0, cloze: 0, quiz: 0, herb: 0 };
+    if (!S.checkin[t]) S.checkin[t] = { learn: 0, cloze: 0, quiz: 0, herb: 0, jl: 0, jlq: 0 };
     if (S.checkin[t].herb === undefined) S.checkin[t].herb = 0;
+    if (S.checkin[t].jl === undefined) S.checkin[t].jl = 0;
+    if (S.checkin[t].jlq === undefined) S.checkin[t].jlq = 0;
     return S.checkin[t];
   }
   function currentDay() {
@@ -174,11 +183,12 @@
   function favCount() { return Object.keys(S.fav).length; }
   function streak() {
     var n = 0, d = todayStr();
-    var act0 = S.checkin[d] && (S.checkin[d].learn + S.checkin[d].cloze + S.checkin[d].quiz + (S.checkin[d].herb || 0)) > 0;
+    function dayAct(a) { return a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) + (a.jl || 0) + (a.jlq || 0) : 0; }
+    var act0 = dayAct(S.checkin[d]) > 0;
     if (!act0) d = addDays(d, -1);
     while (true) {
       var a = S.checkin[d];
-      if (a && (a.learn + a.cloze + a.quiz + (a.herb || 0)) > 0) { n++; d = addDays(d, -1); } else break;
+      if (dayAct(a) > 0) { n++; d = addDays(d, -1); } else break;
     }
     return n;
   }
@@ -269,6 +279,12 @@
       '<div class="q">' + esc(da.text) + '</div>' +
       (da.fangs.length ? '<div>' + da.fangs.map(function (n) { return '<span class="tag green">' + esc(n) + '</span>'; }).join('') + '</div>' : '<div class="small muted">读原文，试着说出它的辨证眼目</div>') + '</a>';
     h += huInline(did, 96);
+
+    // 经络穴位入口（v4.0）
+    var jlS = S.jingluo || { learn: {} }, jlLearned = 0;
+    Object.keys(jlS.learn || {}).forEach(function (k) { if (jlS.learn[k] > 0) jlLearned++; });
+    h += '<div class="sec-head"><h2>经络穴位</h2><a href="#/meridian">3D · 大成选读 ›</a></div>' +
+      '<a class="jl-home-entry" href="#/meridian"><span class="jl-home-3d">3D</span><span class="grow"><b>三维经络与穴位</b><small>362 经穴 · 十四经脉 · 《针灸大成》辅助讲解 · 已学 ' + jlLearned + '/362</small></span><em>›</em></a>';
 
     // liujing quick
     h += '<div class="sec-head"><h2>六经总览</h2><a href="#/sys/liujing">提纲 · 病机 · 主方 ›</a></div><div class="lj-mini">';
@@ -605,11 +621,13 @@
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页：组成、煎服法、相关原文、同类方比较。</li>' +
+      '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
-      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂与题目都内置在应用中，可完全离线使用。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
+      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
+      '<div class="card"><div class="card-title">经络模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">经络穴位模块为 v4.0 新增。国标定位据 GB/T 12346-2021《经穴名称与定位》（362 经穴，含印堂）；古籍原文据明·杨继洲《针灸大成》（公版古籍，WikiTCM 整理本转简体）；现代主治关键词参考《Chinese Acupuncture and Moxibustion》1999 经 TARA 整理；三维穴位坐标、经线与简化皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）/ BodyParts3D（CC BY-SA 2.1 Japan）。3D 展示仅为学习示意，存在简化与近似。</p></div>' +
       '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
-      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法</b>；如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
+      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
   }
 
   /* =====================================================
@@ -1073,6 +1091,9 @@
   function viewMe() {
     renderTopbar('我的修习', { right: '本地记录' });
     var learned = learnedCount(), mastered = masteredCount();
+    var jl = S.jingluo || { learn: {}, fav: {}, notes: {} }, jlLearned = 0, jlMastered = 0, jlNotes = 0, jlFav = Object.keys(jl.fav || {}).length;
+    Object.keys(jl.learn || {}).forEach(function (k) { if (jl.learn[k] > 0) jlLearned++; if (jl.learn[k] == 2) jlMastered++; });
+    Object.keys(jl.notes || {}).forEach(function (k) { if (jl.notes[k] && jl.notes[k].trim()) jlNotes++; });
     var h = '';
     h += '<div class="stats-grid"><div class="stat"><b>' + learned + '</b><span>已学条文 / 398</span></div><div class="stat"><b>' + mastered + '</b><span>已掌握</span></div><div class="stat"><b>' + streak() + '</b><span>连续打卡</span></div></div>';
 
@@ -1085,7 +1106,7 @@
     for (var i = 0; i < 84; i++) {
       var ds = addDays(startD, i);
       var a = S.checkin[ds];
-      var v = a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) : 0;
+      var v = a ? (a.learn || 0) + (a.cloze || 0) + (a.quiz || 0) + (a.herb || 0) + (a.jl || 0) + (a.jlq || 0) : 0;
       var lv = v === 0 ? '' : v < 3 ? 'l1' : v < 8 ? 'l2' : v < 16 ? 'l3' : 'l4';
       cells += '<i class="' + lv + '" title="' + ds + ' 活动 ' + v + '"></i>';
     }
@@ -1097,7 +1118,12 @@
       '<div class="list-link"><span>收藏条文</span><span class="r">' + favCount() + ' 条</span></div>' +
       '<div class="list-link"><span>中药学进度</span><span class="r">' + herbLearnedCount() + ' 已学 · ' + herbMasteredCount() + ' 掌握 / 150</span></div>' +
       '<div class="list-link"><span>收藏药材</span><span class="r">' + Object.keys(S.herb.fav).length + ' 味</span></div>' +
-      '<div class="list-link"><span>已写笔记</span><span class="r">' + (Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).length + Object.keys(S.herb.notes).filter(function (k) { return S.herb.notes[k] && S.herb.notes[k].trim(); }).length) + ' 条</span></div></div>';
+      '<div class="list-link"><span>经络穴位进度</span><span class="r">' + jlLearned + ' 已学 · ' + jlMastered + ' 掌握 / 362</span></div>' +
+      '<div class="list-link"><span>经络收藏 · 笔记</span><span class="r">' + jlFav + ' 穴 · ' + jlNotes + ' 条</span></div>' +
+      '<div class="list-link"><span>已写笔记</span><span class="r">' + (Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).length + Object.keys(S.herb.notes).filter(function (k) { return S.herb.notes[k] && S.herb.notes[k].trim(); }).length + jlNotes) + ' 条</span></div></div>' +
+      '<div class="card"><div class="card-title">经络穴位</div><div class="row"><span class="small muted" style="width:64px">已学</span><div class="grow"><div class="bar"><i style="width:' + (jlLearned / 362 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(jlLearned / 362 * 100) + '%</span></div>' +
+      '<div class="row" style="margin-top:6px"><span class="small muted" style="width:64px">已掌握</span><div class="grow"><div class="bar red"><i style="width:' + (jlMastered / 362 * 100).toFixed(1) + '%"></i></div></div><span class="small">' + Math.round(jlMastered / 362 * 100) + '%</span></div>' +
+      '<div class="jl-more-link" style="margin-top:10px"><a href="#/meridian">进入经络穴位模块 ›</a> <a href="#/meridian/points?scope=fav">我的收藏穴 ›</a></div></div>';
 
     // notes
     var noteIds = Object.keys(S.notes).filter(function (k) { return S.notes[k] && S.notes[k].trim(); }).sort(function (x, y) { return y - x; });
@@ -1112,6 +1138,13 @@
     if (herbNoteNames.length) {
       h += '<div class="card"><div class="card-title">本草笔记</div>' + herbNoteNames.slice(0, 8).map(function (name) { return '<a class="rel-art" href="' + herbLink(name) + '"><span class="rn">' + esc(name) + '</span><span class="rt">' + esc(S.herb.notes[name]) + '</span></a>'; }).join('') + '</div>';
     }
+    var jlNoteCodes = Object.keys(jl.notes || {}).filter(function (k) { return jl.notes[k] && jl.notes[k].trim(); });
+    if (jlNoteCodes.length && window.JINGLUO && window.JINGLUO.points) {
+      h += '<div class="card"><div class="card-title">经络笔记</div>' + jlNoteCodes.slice(0, 8).map(function (code) {
+        var p = window.JINGLUO.points[code]; if (!p) return '';
+        return '<a class="rel-art" href="#/meridian/point/' + encodeURIComponent(code) + '"><span class="rn">' + esc(p.n) + ' ' + esc(code) + '</span><span class="rt">' + esc(jl.notes[code]) + '</span></a>';
+      }).join('') + '</div>';
+    }
     var favIds = Object.keys(S.fav).sort(function (x, y) { return y - x; });
     if (favIds.length) {
       h += '<div class="card"><div class="card-title">我的收藏</div>' + favIds.slice(0, 12).map(function (id) {
@@ -1123,7 +1156,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v3.2 · 条文卡片优化版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v4.0 · 经络穴位 3D 版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；新增经络穴位 3D 模块：十四经脉、362 经穴、可旋转 3D 人体与《针灸大成》选读。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1137,6 +1170,7 @@
     }
   }
   function render() {
+    if (window.Jingluo && Jingluo.beforeRender) Jingluo.beforeRender();
     var raw = location.hash.replace(/^#\/?/, '');
     var qi = raw.indexOf('?');
     var qs = {};
@@ -1147,7 +1181,7 @@
     }
     var parts = path.split('/').filter(function (x) { return x !== ''; });
     var root = parts[0] || 'home';
-    var html = '', tab = root;
+    var html = '', tab = root, meridianView = null;
     var keepScroll = false;
 
     if (root === 'home') { html = viewHome(); }
@@ -1188,6 +1222,14 @@
       else if (parts[1] === 'cloze') { html = viewCloze(); }
       else html = viewQuizHub();
     }
+    else if (root === 'meridian') {
+      if (window.Jingluo) {
+        meridianView = Jingluo.view(parts, qs);
+        html = meridianView.html; tab = 'meridian';
+      } else {
+        html = '<div class="empty"><b>经络模块未加载</b><a href="#/home">返回首页</a></div>'; tab = 'meridian';
+      }
+    }
     else if (root === 'me') { html = viewMe(); }
     else if (root === 'search') { html = viewSearch(); }
     else { html = viewHome(); tab = 'home'; }
@@ -1213,11 +1255,16 @@
       if (hc) hc.textContent = '共 ' + document.querySelectorAll('#herb-list .herb-item').length + ' 味' + (ui.herbQ ? ' · 关键词「' + ui.herbQ + '」' : '');
     }
     window.scrollTo(0, 0);
+    if (meridianView && window.Jingluo && Jingluo.afterRender) { try { Jingluo.afterRender(meridianView); } catch (e) { } }
   }
   function rerenderInPlace() {
     var y = window.scrollY;
     var raw = location.hash.replace(/^#\/?/, '');
     var parts = raw.split('?')[0].split('/').filter(function (x) { return x !== ''; });
+    if (parts[0] === 'meridian' && window.Jingluo && Jingluo.rerenderInPlace) {
+      Jingluo.rerenderInPlace();
+      return;
+    }
     if (parts[0] === 'quiz' && parts[1] === 'run') {
       document.getElementById('view').innerHTML = viewQuizRun();
       window.scrollTo(0, y);
@@ -1359,6 +1406,7 @@
     },
     resetAll: function () {
       if (window.confirm('确定重置全部学习数据吗？进度、笔记、错题都会清空，且无法恢复。')) {
+        if (window.Jingluo && Jingluo.beforeRender) Jingluo.beforeRender();
         S = JSON.parse(JSON.stringify(DEFAULT));
         ui.quiz = null; ui.cloze = null;
         save(); toast('已重置'); location.hash = '#/home'; render();
@@ -1366,6 +1414,11 @@
     }
   };
   window.App = App;
+  window.SH = {
+    getS: function () { return S; }, esc: esc, save: save, record: record, todayStr: todayStr,
+    toast: toast, renderTopbar: renderTopbar, rerender: rerenderInPlace, render: render,
+    addDays: addDays, diffDays: diffDays, clamp: clamp
+  };
 
   if (!location.hash) location.hash = '#/home';
   render();
