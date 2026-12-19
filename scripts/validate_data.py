@@ -32,6 +32,15 @@ for path in [WWW / 'data.js', ANDROID / 'data.js']:
     assert len(data['herbDays']) == 56
     assert all(x['summary'] and x['url'].startswith('http') for x in data['huNotes'])
     assert len({x['name'] for x in data['herbs']}) == 150
+    assert [f['id'] for f in data['formulas']] == list(range(113))
+    aliases = data.get('herbAliases', {})
+    for f in data['formulas']:
+        assert f['name'] and f['eff'] and f['zheng'] and f['group'], f['id']
+        assert isinstance(f['herbs'], list) and isinstance(f['arts'], list), f['name']
+        assert all(1 <= art <= 398 for art in f['arts']), f['name']
+        assert all(h['name'] and 'amount' in h and 'proc' in h for h in f['herbs']), f['name']
+        canonical = [aliases.get(h['name'], h['name']) for h in f['herbs']]
+        assert len(canonical) == len(set(canonical)), f'duplicate canonical herb in {f["name"]}'
     print(f'{path.relative_to(ROOT)}: OK')
 
 # --- 经络穴位 jingluo_data.js ---

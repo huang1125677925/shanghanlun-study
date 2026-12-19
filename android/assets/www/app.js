@@ -135,6 +135,7 @@
     quiz: { total: 0, correct: 0, wrong: [], history: [] },
     cloze: { total: 0 },
     herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} },
+    fangCompare: { history: [] },
     jingluo: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } }
   };
   function loadState() {
@@ -156,6 +157,8 @@
       });
       if (!s.jingluo.quiz) s.jingluo.quiz = { total: 0, correct: 0, history: [] };
       if (!s.jingluo.quiz.history) s.jingluo.quiz.history = [];
+      if (!s.fangCompare || typeof s.fangCompare !== 'object') s.fangCompare = { history: [] };
+      if (!Array.isArray(s.fangCompare.history)) s.fangCompare.history = [];
       return s;
     } catch (e) { return JSON.parse(JSON.stringify(DEFAULT)); }
   }
@@ -200,7 +203,7 @@
   /* ---------------- ui state ---------------- */
   var ui = {
     readSec: 'all', readQ: '', readStatus: 'all',
-    fangGroup: 'all', fangQ: '',
+    fangGroup: 'all', fangQ: '', fangCompare: { a: 0, b: 17 },
     glossaryQ: '', searchQ: '',
     herbCat: 'all', herbQ: '', herbScope: 'all',
     quiz: null, cloze: null
@@ -426,6 +429,7 @@
   function viewFangList() {
     renderTopbar('方剂', { right: '113 方' });
     var h = '';
+    h += '<a class="fc-launch" href="#/fang/compare"><span class="fc-launch-ic">⇄</span><span class="grow"><b>方剂对比分析</b><small>共有药 · 独有药 · 剂量炮制 · 功效主治</small></span><em>开始对比 ›</em></a>';
     h += '<div class="search-box"><span class="ic">⌕</span><input id="fang-search" placeholder="搜索方名、功效、药物（如 桂枝、白虎）…" value="' + esc(ui.fangQ) + '" oninput="App.filterFang(this.value)"></div>';
     h += '<div class="chips scroll" style="margin-bottom:9px"><button class="chip ' + (ui.fangGroup === 'all' ? 'on' : '') + '" onclick="App.setFangGroup(\'all\')">全部 113</button>';
     D.groups.forEach(function (g) {
@@ -441,6 +445,11 @@
     var h = '';
     h += '<div class="fang-hero"><div class="grp">' + esc(fangGroupName(f.group)) + '</div><h1>' + esc(f.name) + '</h1>' +
       '<div class="eff"><b>功效</b>　' + esc(f.eff) + '</div><div class="zh">' + esc(f.zheng) + '</div></div>';
+
+    var detailGroup = D.groups.filter(function (g) { return g.id === f.group; })[0];
+    var detailOther = detailGroup ? detailGroup.names.filter(function (n) { return n !== f.name && FID[n] !== undefined; })[0] : null;
+    var compareOther = detailOther !== null && detailOther !== undefined ? FID[detailOther] : (id === 0 ? 17 : 0);
+    h += '<a class="fc-detail-launch" href="#/fang/compare?a=' + id + '&b=' + compareOther + '"><span>⇄</span><span class="grow"><b>与其他方剂对比</b><small>默认对比 ' + esc(D.formulas[compareOther].name) + '，也可任选 113 方</small></span><em>开始 ›</em></a>';
 
     h += '<div class="card"><div class="card-title">组成（' + f.herbs.length + ' 味）</div>';
     if (f.herbs.length) {
@@ -478,6 +487,151 @@
       });
       h += '</div></div>';
     }
+    return h;
+  }
+
+
+  /* ---------- formula comparison (v4.1) ---------- */
+  function validFangId(v) {
+    var n = typeof v === 'number' ? v : parseInt(v, 10);
+    return Number.isInteger(n) && n >= 0 && n < D.formulas.length ? n : -1;
+  }
+  function fangCompareUrl(a, b) { return '#/fang/compare?a=' + a + '&b=' + b; }
+  function canonFangHerb(name) { return D.herbAliases[name] || name; }
+  function rememberFangCompare(a, b) {
+    a = validFangId(a); b = validFangId(b);
+    if (a < 0 || b < 0 || a === b) return;
+    if (!S.fangCompare) S.fangCompare = { history: [] };
+    if (!Array.isArray(S.fangCompare.history)) S.fangCompare.history = [];
+    var first = S.fangCompare.history[0];
+    if (first && first.a === a && first.b === b) return;
+    S.fangCompare.history = S.fangCompare.history.filter(function (x) { return !(x.a === a && x.b === b); });
+    S.fangCompare.history.unshift({ a: a, b: b, date: todayStr() });
+    if (S.fangCompare.history.length > 8) S.fangCompare.history.length = 8;
+    save();
+  }
+  function fangCompareData(fa, fb) {
+    var ma = {}, mb = {}, ka = [], kb = [];
+    fa.herbs.forEach(function (x) { var k = canonFangHerb(x.name); if (!ma[k]) ka.push(k); ma[k] = x; });
+    fb.herbs.forEach(function (x) { var k = canonFangHerb(x.name); if (!mb[k]) kb.push(k); mb[k] = x; });
+    var common = ka.filter(function (k) { return mb[k]; });
+    var onlyA = ka.filter(function (k) { return !mb[k]; });
+    var onlyB = kb.filter(function (k) { return !ma[k]; });
+    var union = ka.concat(kb.filter(function (k) { return !ma[k]; }));
+    var doseDiff = common.filter(function (k) { return ma[k].amount !== mb[k].amount || (ma[k].proc || '') !== (mb[k].proc || ''); });
+    var commonArts = fa.arts.filter(function (id) { return fb.arts.indexOf(id) >= 0; });
+    return {
+      ma: ma, mb: mb, common: common, onlyA: onlyA, onlyB: onlyB, union: union,
+      doseDiff: doseDiff, commonArts: commonArts,
+      onlyArtsA: fa.arts.filter(function (id) { return commonArts.indexOf(id) < 0; }),
+      onlyArtsB: fb.arts.filter(function (id) { return commonArts.indexOf(id) < 0; }),
+      similarity: union.length ? Math.round(common.length / union.length * 100) : 0
+    };
+  }
+  function fangOptions(selected) {
+    return D.groups.map(function (g) {
+      var opts = g.names.map(function (n) {
+        var id = FID[n]; if (id === undefined) return '';
+        return '<option value="' + id + '"' + (id === selected ? ' selected' : '') + '>' + esc(n) + '（' + D.formulas[id].herbs.length + ' 味）</option>';
+      }).join('');
+      return '<optgroup label="' + esc(g.name) + '">' + opts + '</optgroup>';
+    }).join('');
+  }
+  function fcHerbName(key, x, other) {
+    var hn = canonFangHerb(x.name);
+    var main = HID[hn] !== undefined ? '<a href="' + herbLink(hn) + '">' + esc(x.name) + '<small>药卡 ›</small></a>' : '<span>' + esc(x.name) + '</span>';
+    var alias = other && other.name !== x.name ? '<div class="fc-alias">另一方作「' + esc(other.name) + '」</div>' : '';
+    return main + alias;
+  }
+  function fcAmount(x) {
+    if (!x) return '<span class="fc-none">—</span>';
+    return '<span class="fc-dose">' + esc(x.amount || '原文未标') + '</span>' + (x.proc ? '<small>' + esc(x.proc) + '</small>' : '');
+  }
+  function fcUniqueHerbs(f, keys, map, otherName, side) {
+    var rows = keys.length ? keys.map(function (k) {
+      var x = map[k];
+      return '<div class="fc-unique-row"><span class="fc-uname">' + fcHerbName(k, x) + '</span><span class="fc-uamt">' + fcAmount(x) + '</span></div>';
+    }).join('') : '<div class="fc-no-unique">无独有药味</div>';
+    return '<section class="fc-unique-side ' + side + '"><h4><span>' + (side === 'a' ? '甲' : '乙') + '</span><b>仅' + esc(f.name) + '</b><em>' + keys.length + ' 味</em></h4>' + rows + '</section>';
+  }
+  function fcArticleList(ids, empty) {
+    if (!ids.length) return '<div class="fc-art-empty">' + empty + '</div>';
+    function line(id) {
+      var a = ART[id];
+      return '<a class="fc-art" href="#/read/' + id + '"><span>第 ' + id + ' 条</span><span>' + esc(a.text) + '</span><em>›</em></a>';
+    }
+    var h = ids.slice(0, 3).map(line).join('');
+    if (ids.length > 3) h += '<details class="fc-art-more"><summary>展开其余 ' + (ids.length - 3) + ' 条 ›</summary>' + ids.slice(3).map(line).join('') + '</details>';
+    return h;
+  }
+  function viewFangCompare(qs) {
+    qs = qs || {};
+    var qa = validFangId(qs.a), qb = validFangId(qs.b);
+    if (qa >= 0) ui.fangCompare.a = qa;
+    if (qb >= 0) ui.fangCompare.b = qb;
+    var a = ui.fangCompare.a, b = ui.fangCompare.b;
+    if (validFangId(a) < 0) a = ui.fangCompare.a = 0;
+    if (validFangId(b) < 0) b = ui.fangCompare.b = 17;
+    renderTopbar('方剂对比', { back: '#/fang', right: '组成 · 方证 · 原文' });
+    var h = '<div class="fc-hero"><div class="fc-hero-k">FORMULA COMPARE</div><h1>方剂对比分析</h1><p>先找共有药，再看独有药与剂量炮制，最后回到功效、主证和原文。</p></div>';
+    h += '<div class="fc-selectors"><label class="fc-selector a"><span class="fc-side">甲方</span><select id="fcA" aria-label="选择甲方" onchange="App.setFangCompare(\'a\',this.value)">' + fangOptions(a) + '</select></label>' +
+      '<button class="fc-swap" onclick="App.swapFangCompare()" aria-label="交换两方">⇄<small>交换</small></button>' +
+      '<label class="fc-selector b"><span class="fc-side">乙方</span><select id="fcB" aria-label="选择乙方" onchange="App.setFangCompare(\'b\',this.value)">' + fangOptions(b) + '</select></label></div>';
+    var presets = [['桂枝汤', '麻黄汤'], ['桂枝汤', '桂枝加葛根汤'], ['大青龙汤', '小青龙汤'], ['半夏泻心汤', '甘草泻心汤'], ['桂枝汤', '桂枝加芍药汤']];
+    h += '<div class="fc-presets"><span>常用对比</span><div class="chips scroll">' + presets.map(function (pair) {
+      var x = FID[pair[0]], y = FID[pair[1]];
+      return '<button class="chip' + (a === x && b === y ? ' on red' : '') + '" onclick="App.chooseFangCompare(' + x + ',' + y + ')">' + esc(pair[0]) + ' ↔ ' + esc(pair[1]) + '</button>';
+    }).join('') + '</div></div>';
+    if (a === b) {
+      return h + '<div class="empty card"><b>请选择两首不同的方剂</b>当前甲方与乙方相同，更换其中一方即可开始对比。</div>';
+    }
+    rememberFangCompare(a, b);
+    var fa = D.formulas[a], fb = D.formulas[b], c = fangCompareData(fa, fb);
+    var ga = fangGroupName(fa.group), gb = fangGroupName(fb.group), sameGroup = fa.group === fb.group;
+    h += '<div class="fc-name-grid"><a class="fc-name-card a" href="#/fang/' + a + '"><span>甲方 · ' + esc(ga) + '</span><b>' + esc(fa.name) + '</b><small>' + fa.herbs.length + ' 味 · ' + fa.arts.length + ' 条原文</small><em>查看方卡 ›</em></a>' +
+      '<a class="fc-name-card b" href="#/fang/' + b + '"><span>乙方 · ' + esc(gb) + '</span><b>' + esc(fb.name) + '</b><small>' + fb.herbs.length + ' 味 · ' + fb.arts.length + ' 条原文</small><em>查看方卡 ›</em></a></div>';
+    h += '<div class="fc-metrics"><div><b>' + c.common.length + '</b><span>共有药</span></div><div><b>' + c.onlyA.length + ' / ' + c.onlyB.length + '</b><span>甲 / 乙独有药</span></div><div><b>' + c.doseDiff.length + '</b><span>共有药量制不同</span></div><div><b>' + c.similarity + '%</b><span>药味重合度</span></div></div>';
+
+    h += '<div class="card fc-reading"><div class="card-title">对比结论 · 学习抓手</div><p>' +
+      (sameGroup ? '两方同属<b>' + esc(ga) + '</b>，可先用共有药理解共同的组方基础，再抓各自独有药与量制变化。' : '这是跨类方比较：甲方属<b>' + esc(ga) + '</b>，乙方属<b>' + esc(gb) + '</b>。先辨功效与主证，不要仅凭共有药推断可以替换。') + '</p>' +
+      '<p>两方共有 <b>' + c.common.length + '</b> 味；甲方独有 <b>' + c.onlyA.length + '</b> 味，乙方独有 <b>' + c.onlyB.length + '</b> 味。共有药中有 <b>' + c.doseDiff.length + '</b> 味的原文剂量或炮制不同。</p>' +
+      (c.commonArts.length ? '<p>两方共同关联 <b>' + c.commonArts.length + '</b> 条原文，可在“回到原文”中直接对读。</p>' : '<p>两方没有共同关联的条文，宜分别回到各自原文抓主症。</p>') +
+      '<div class="fc-caution">药味重合度按归一后的药名计算，不含剂量权重；重合不代表功效相同，更不构成选方建议。</div></div>';
+
+    function compareRow(label, va, vb, cls) {
+      return '<div class="fc-compare-row ' + (cls || '') + '"><span class="fc-label">' + label + '</span><span>' + esc(va) + '</span><span>' + esc(vb) + '</span></div>';
+    }
+    h += '<div class="card"><div class="card-title">功效与主证对照</div><div class="fc-compare-table"><div class="fc-compare-row head"><span>项目</span><span>' + esc(fa.name) + '</span><span>' + esc(fb.name) + '</span></div>' +
+      compareRow('类方归属', ga, gb) + compareRow('功效', fa.eff, fb.eff, 'eff') + compareRow('主治 / 方证', fa.zheng, fb.zheng, 'zheng') + compareRow('组成', fa.herbs.length + ' 味', fb.herbs.length + ' 味') + compareRow('相关原文', fa.arts.length + ' 条', fb.arts.length + ' 条') + '</div></div>';
+
+    h += '<div class="card"><div class="card-title">共有药 · ' + c.common.length + ' 味 <span class="small muted">对照原文剂量与炮制</span></div>';
+    if (c.common.length) {
+      h += '<div class="fc-common-head"><span>药味</span><span>' + esc(fa.name) + '</span><span>' + esc(fb.name) + '</span></div>' + c.common.map(function (k) {
+        var x = c.ma[k], y = c.mb[k], diff = c.doseDiff.indexOf(k) >= 0;
+        return '<div class="fc-common-row' + (diff ? ' diff' : '') + '"><span class="fc-hname">' + fcHerbName(k, x, y) + (diff ? '<i>量制不同</i>' : '<i class="same">量制相同</i>') + '</span><span class="fc-hamt">' + fcAmount(x) + '</span><span class="fc-hamt">' + fcAmount(y) + '</span></div>';
+      }).join('');
+    } else h += '<div class="fc-art-empty">两方没有共有药味，重点比较各自组成与方证。</div>';
+    h += '<div class="small faint" style="margin-top:8px">药名按本草药名归一（如芍药/白芍）；“量制相同”仅指当前原文文本一致。</div></div>';
+
+    h += '<div class="fc-unique-grid">' + fcUniqueHerbs(fa, c.onlyA, c.ma, fb.name, 'a') + fcUniqueHerbs(fb, c.onlyB, c.mb, fa.name, 'b') + '</div>';
+
+    h += '<div class="card"><div class="card-title">煎服法与方后注 <span class="small muted">' + ((fa.prep || '') === (fb.prep || '') ? '文本相同' : '两方有差异') + '</span></div><div class="small muted" style="margin-bottom:9px">展开逐字对读；先煎、后下、去滓再煎、服后啜粥等都可能影响方义理解。</div>' +
+      [fa, fb].map(function (f, i) {
+        return '<details class="fc-prep"' + (i === 0 ? ' open' : '') + '><summary><span>' + (i === 0 ? '甲' : '乙') + '</span><b>' + esc(f.name) + '</b><em>展开 ›</em></summary><p>' + esc(f.prep || '原文未附煎服法。') + '</p></details>';
+      }).join('') + '</div>';
+
+    h += '<div class="card"><div class="card-title">回到原文 · 方证互证</div>';
+    h += '<div class="fc-art-section"><h4>两方共有原文 <span>' + c.commonArts.length + ' 条</span></h4>' + fcArticleList(c.commonArts, '没有两方共同关联的原文。') + '</div>';
+    h += '<div class="fc-art-section"><h4>甲方其他原文 <span>' + c.onlyArtsA.length + ' 条</span></h4>' + fcArticleList(c.onlyArtsA, '甲方原文均与乙方共有。') + '</div>';
+    h += '<div class="fc-art-section"><h4>乙方其他原文 <span>' + c.onlyArtsB.length + ' 条</span></h4>' + fcArticleList(c.onlyArtsB, '乙方原文均与甲方共有。') + '</div></div>';
+
+    var hist = (S.fangCompare.history || []).filter(function (x) { return validFangId(x.a) >= 0 && validFangId(x.b) >= 0 && x.a !== x.b; }).slice(0, 6);
+    if (hist.length) {
+      h += '<div class="card fc-history"><div class="card-title">最近对比 <span class="small muted">仅保存在本机</span></div><div class="chips">' + hist.map(function (x) {
+        return '<a class="chip" href="' + fangCompareUrl(x.a, x.b) + '">' + esc(D.formulas[x.a].name) + ' ↔ ' + esc(D.formulas[x.b].name) + '</a>';
+      }).join('') + '</div></div>';
+    }
+    h += '<div class="source-note">对比内容由 App 内置的 113 方数据自动归纳：药味、剂量、炮制、功效、主证、煎服法与关联条文均保留原卡入口。仅供经典学习，不作为临床选方、加减或用药依据。</div>';
     return h;
   }
 
@@ -620,7 +774,7 @@
       '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
-      '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页：组成、煎服法、相关原文、同类方比较。</li>' +
+      '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
@@ -1116,6 +1270,7 @@
       '<div class="list-link"><span>测验正确率</span><span class="r">' + (S.quiz.total ? accuracy() + '%（' + S.quiz.correct + '/' + S.quiz.total + '）' : '还没有测验记录') + '</span></div>' +
       '<div class="list-link"><span>错题本</span><span class="r">' + S.quiz.wrong.length + ' 题</span></div>' +
       '<div class="list-link"><span>收藏条文</span><span class="r">' + favCount() + ' 条</span></div>' +
+      '<a class="list-link" href="#/fang/compare"><span>方剂对比记录</span><span class="r">' + ((S.fangCompare && S.fangCompare.history) ? S.fangCompare.history.length : 0) + ' 组 ›</span></a>' +
       '<div class="list-link"><span>中药学进度</span><span class="r">' + herbLearnedCount() + ' 已学 · ' + herbMasteredCount() + ' 掌握 / 150</span></div>' +
       '<div class="list-link"><span>收藏药材</span><span class="r">' + Object.keys(S.herb.fav).length + ' 味</span></div>' +
       '<div class="list-link"><span>经络穴位进度</span><span class="r">' + jlLearned + ' 已学 · ' + jlMastered + ' 掌握 / 362</span></div>' +
@@ -1156,7 +1311,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v4.0 · 经络穴位 3D 版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；新增经络穴位 3D 模块：十四经脉、362 经穴、可旋转 3D 人体与《针灸大成》选读。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v4.1 · 方剂对比版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；新增任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1190,7 +1345,8 @@
       else { html = viewRead(); }
     }
     else if (root === 'fang') {
-      if (parts[1] !== undefined && parts[1] !== '') { html = viewFangDetail(parseInt(parts[1], 10)); }
+      if (parts[1] === 'compare') { html = viewFangCompare(qs); }
+      else if (parts[1] !== undefined && parts[1] !== '') { html = viewFangDetail(parseInt(parts[1], 10)); }
       else { html = viewFangList(); }
     }
     else if (root === 'herb') {
@@ -1273,6 +1429,9 @@
       document.getElementById('view').innerHTML = viewArticle(articleId);
       bindArticleSwipe(articleId);
       window.scrollTo(0, y);
+    } else if (parts[0] === 'fang' && parts[1] === 'compare') {
+      document.getElementById('view').innerHTML = viewFangCompare({});
+      window.scrollTo(0, y);
     } else if (parts[0] === 'fang' && parts[1] !== undefined) {
       document.getElementById('view').innerHTML = viewFangDetail(parseInt(parts[1], 10));
       window.scrollTo(0, y);
@@ -1326,6 +1485,22 @@
     setHerbStart: function (v) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
       S.herb.start = v; save(); toast('本草计划日期已更新'); render();
+    },
+    setFangCompare: function (side, value) {
+      var id = validFangId(value); if (id < 0 || (side !== 'a' && side !== 'b')) return;
+      ui.fangCompare[side] = id;
+      if (history.replaceState) history.replaceState(null, '', fangCompareUrl(ui.fangCompare.a, ui.fangCompare.b));
+      render();
+    },
+    swapFangCompare: function () {
+      var t = ui.fangCompare.a; ui.fangCompare.a = ui.fangCompare.b; ui.fangCompare.b = t;
+      if (history.replaceState) history.replaceState(null, '', fangCompareUrl(ui.fangCompare.a, ui.fangCompare.b));
+      render();
+    },
+    chooseFangCompare: function (a, b) {
+      a = validFangId(a); b = validFangId(b); if (a < 0 || b < 0) return;
+      ui.fangCompare = { a: a, b: b };
+      location.hash = fangCompareUrl(a, b);
     },
     filterFang: function (v) {
       ui.fangQ = v;
