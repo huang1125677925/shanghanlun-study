@@ -1051,18 +1051,18 @@
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
       '<li><b>按类型与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型；点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。</li>' +
-      '<li><b>双名家对读</b>　条文解读卡默认胡希恕，点右侧按钮或在卡片内左滑切换刘渡舟公开注解节选；卡片手势不会触发条文翻页。</li>' +
+      '<li><b>三维条文解读</b>　有方名的条文可依次切换胡希恕、刘渡舟和方药解读；方药页说明选方理由、主要药物与本条症状的对应、方义节选和禁忌。卡片横滑不会触发条文翻页，点药返回仍保留当前页。</li>' +
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
       '<li><b>学脉诊联条文</b>　底部点「脉诊」：先学诊脉 6 讲，再按六大类学二十八脉；每脉附指下要素、主病学习、机理、诊察技巧和类脉鉴别。条文原文卡下方与方剂同行的脉象标签可直接点入对应脉象卡。</li>' +
-      '<li><b>解读可一键开关</b>　「我的 → 设置 → 显示名家解读」是全站总开关：关闭后条文、对比、搜索、体系、背诵与测验等页面都不再显示胡希恕、刘渡舟等解读内容，再开启即恢复。</li>' +
+      '<li><b>解读可一键开关</b>　「我的 → 设置 → 显示名家解读」是全站总开关：关闭后条文、对比、搜索、体系、背诵与测验等页面不再显示胡希恕、刘渡舟及方药解读，再开启即恢复。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
       '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、脉诊、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
       '<div class="card"><div class="card-title">经络模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">经络穴位模块为 v4.0 新增。国标定位据 GB/T 12346-2021《经穴名称与定位》（362 经穴，含印堂）；古籍原文据明·杨继洲《针灸大成》（公版古籍，WikiTCM 整理本转简体）；现代主治关键词参考《Chinese Acupuncture and Moxibustion》1999 经 TARA 整理；三维穴位坐标、经线与简化皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）/ BodyParts3D（CC BY-SA 2.1 Japan）。3D 展示仅为学习示意，存在简化与近似。</p></div>' +
       '<div class="card"><div class="card-title">脉诊模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">脉诊操作要点参照现行 GB/T 40665.4—2021《中医四诊操作规范 第4部分：切诊》作学习性编排；二十八脉与类脉内容结合《脉经》《濒湖脉学》等传统文献整理。条文索引覆盖当前 398 条中 150 条含“脉”原文，按原文语境统一识别单脉与相兼脉，并排除否定句、校注异文与非脉名用字；未直接出现的脉名会明确标注，不以其他条文冒充引用。</p></div>' +
-      '<div class="card"><div class="card-title">条文学习增强与资料口径</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">条文类型与 34 条主题脉络是学习整理，不代替原书篇次。脉络参考刘渡舟《伤寒论十四讲》“条文组织排列的意义”；刘渡舟解读为《伤寒论诠解》公开注解短节选，逐条附来源。术语注释参考高校医古文讲解、医院名医工作室资料及《注解伤寒论》，异义需结合原注与上下文复核。</p></div>' +
+      '<div class="card"><div class="card-title">条文学习增强与资料口径</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">条文类型与 34 条主题脉络是学习整理，不代替原书篇次。脉络参考刘渡舟《伤寒论十四讲》“条文组织排列的意义”；刘渡舟解读为《伤寒论诠解》公开注解短节选，逐条附来源。方药页优先节选同书方解，药物作用另按应用内本草作学习归纳，并明确区分节选与归纳；药症对应只限本条实际出现的症状，不把全方功效等同于单味药相加。术语注释参考高校医古文讲解、医院名医工作室资料及《注解伤寒论》，异义需结合原注与上下文复核。</p></div>' +
       '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
       '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。脉诊不得据单一脉名自我诊断、预测疾病或选方；明显不适、胸痛、晕厥、持续心悸或其他急重症表现应及时就医。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
   }
@@ -1609,11 +1609,11 @@
     }
 
     h += '<div class="card"><div class="card-title">设置</div>' +
-      '<div class="setting-row"><div class="grow"><div class="setting-title">显示名家解读</div><div class="small muted">控制胡希恕、刘渡舟等解读；关闭后，条文、对比、搜索、体系、背诵与测验等页面均不再显示。</div></div><button id="hu-notes-switch" class="setting-switch" role="switch" aria-checked="' + showHu() + '" aria-label="显示名家解读" onclick="App.toggleHuNotes()"><span class="switch-track" aria-hidden="true"><i></i></span><span class="switch-label">' + (showHu() ? '已开启' : '已关闭') + '</span></button></div>' +
+      '<div class="setting-row"><div class="grow"><div class="setting-title">显示名家解读</div><div class="small muted">控制胡希恕、刘渡舟及方药解读；关闭后，条文、对比、搜索、体系、背诵与测验等页面均不再显示。</div></div><button id="hu-notes-switch" class="setting-switch" role="switch" aria-checked="' + showHu() + '" aria-label="显示名家解读" onclick="App.toggleHuNotes()"><span class="switch-track" aria-hidden="true"><i></i></span><span class="switch-label">' + (showHu() ? '已开启' : '已关闭') + '</span></button></div>' +
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.3 · 条文脉络与双名家解读版<br>新增 7 类条文分类、34 条主题演进脉络与原书顺序回看；77 个重点词在 162 条原文中提供 240 处可点击注释；398 条均附胡希恕学习精编及刘渡舟公开注解短节选，卡片内左右滑动切换且不影响条文翻页；名家解读可在上方设置中一键关闭。保留 113 方、150 味药、56 天中药学计划、84 天伤寒论计划、3D 经络穴位与脉诊模块；支持方剂、条文对比和返回位置恢复。<br>胡希恕解读为公开讲稿学习精编，非逐字原话；刘渡舟部分为《伤寒论诠解》公开注解节选，均附来源。术语注释综合高校讲解与历代注本，异义需核对原注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.4 · 方药与药症对应解读版<br>条文解读升级为三维滑动卡：胡希恕、刘渡舟、方药解读。220 条有方原文、260 个条文—方剂关系可查看选方理由、主要药物、药症对应、方义节选与本条禁忌；方药页优先采用刘渡舟《伤寒论诠解》公开方解，药物作用明确区分名家方解归纳与应用内本草提要。卡片高度随当前页调整，点方或点药返回保留当前解读页；原总开关同步控制三个维度。<br>保留 7 类条文分类、34 条主题脉络、77 个重点词注释、398 条双名家解读、113 方、150 味药、3D 经络穴位与脉诊模块。药症对应仅供经典学习，不把全方功效理解为单味药功效简单相加，不据此自行选方用药。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 

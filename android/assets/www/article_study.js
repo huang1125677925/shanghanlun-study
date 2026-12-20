@@ -70,28 +70,74 @@
     requestAnimationFrame(function () { sheet.classList.add('show'); var b = sheet.querySelector('.term-close'); if (b) b.focus(); });
   }
   function closeTerm() { var el = document.getElementById('term-sheet'); if (el && el.parentNode) el.parentNode.removeChild(el); }
+  function formulaId(name) {
+    for (var i = 0; i < DATA.formulas.length; i++) if (DATA.formulas[i].name === name) return i;
+    return -1;
+  }
+  function formulaMedicineCard(id) {
+    var item = AS.formulaMedicine && AS.formulaMedicine[String(id)];
+    if (!item) return '';
+    var h = '<div class="hu-card medicine-card"><div class="hu-head"><span class="hu-avatar medicine">药</span><div class="hu-person"><div class="hu-title">方药解读</div><div class="hu-sub">选方理由 · 主要药物 · 药症对应</div></div><span class="hu-tag">方药</span></div>';
+    Object.keys(item.formulas).forEach(function (name) {
+      var f = item.formulas[name], fid = formulaId(name);
+      h += '<section class="fm-formula"><div class="fm-formula-head"><div><small>本条用方</small>' + (fid >= 0 ? '<a href="#/fang/' + fid + '">' + esc(name) + ' ›</a>' : '<b>' + esc(name) + '</b>') + '</div><span>' + (f.hasPublicNote ? '公开方解 + 学习归纳' : '方证与药性学习归纳') + '</span></div>';
+      h += '<div class="fm-why"><b>为什么用这个方</b><p>' + esc(f.why) + '</p></div>';
+      if (f.herbs && f.herbs.length) {
+        h += '<div class="fm-section-title">主要药物如何对应症状</div><div class="fm-role-list">';
+        f.herbs.forEach(function (r) {
+          h += '<div class="fm-role"><div class="fm-role-top"><span class="fm-herbs">' + r.names.map(function (n) { return '<a href="#/herb/detail/' + encodeURIComponent(n) + '">' + esc(n) + '</a>'; }).join('') + '</span><small>' + esc(r.basis) + '</small></div><p>' + esc(r.role) + '</p>';
+          if (r.symptoms && r.symptoms.length) h += '<div class="fm-links"><i>对应</i>' + r.symptoms.map(function (s) { return '<span>' + esc(s) + '</span>'; }).join('') + '</div>';
+          h += '</div>';
+        });
+        h += '</div>';
+      }
+      if (f.note) {
+        h += '<details class="fm-note"><summary>查看方义节选与配伍说明</summary><p>' + esc(f.note) + '</p></details>';
+        h += '<a class="fm-source" href="' + esc(f.noteSource) + '" target="_blank" rel="noopener noreferrer">来源：刘渡舟《伤寒论诠解》' + (Number(f.noteArticle) !== Number(id) ? ' · 方解引自第 ' + f.noteArticle + ' 条' : ' · 本条方解') + ' ↗</a>';
+      } else {
+        h += '<div class="fm-no-note">本方暂无足够的公开方解节选；以上仅据本条方证与应用内本草资料作学习归纳，不冒充名家原注。</div>';
+      }
+      if (f.caution) h += '<div class="fm-caution"><b>本条禁忌 / 注意</b><span>' + esc(f.caution) + '</span></div>';
+      h += '</section>';
+    });
+    h += '<div class="fm-disclaimer">药症对应是学习线索，不是单味药治病清单；全方功效不等于单味药功效简单相加，不据此自行选方用药。</div></div>';
+    return h;
+  }
+  var carouselNames = ['胡希恕', '刘渡舟'], carouselArticle = 0, carouselPositions = {};
   function commentaryCard(id, hu) {
     if (!hu) return '';
-    var l = AS.liu[String(id)];
-    var h = '<section class="interp-carousel" id="interp-carousel" aria-label="名家解读，左右滑动切换"><div class="interp-top"><b>名家解读</b><span id="interp-count">1 / 2 · 胡希恕</span></div>';
-    h += '<div class="interp-viewport"><div class="interp-track" id="interp-track"><div class="interp-slide">' + hu + '</div><div class="interp-slide"><div class="hu-card liu-card"><div class="hu-head"><span class="hu-avatar liu">刘</span><div class="hu-person"><div class="hu-title">刘渡舟解读</div><div class="hu-sub">《伤寒论诠解》· 公开注解节选</div></div><span class="hu-tag">节选</span></div><div class="hu-text">' + esc(l.summary) + '</div><div class="hu-foot"><span>第 ' + id + ' 条 · 保留原注观点</span><a href="' + esc(l.source) + '" target="_blank" rel="noopener noreferrer">查看公开出处 ↗</a></div></div></div></div></div>';
-    h += '<div class="interp-nav"><button id="interp-prev" aria-label="上一位名家" onclick="ArticleStudy.slide(-1)">‹ 胡希恕</button><div class="interp-dots"><i class="on"></i><i></i></div><button id="interp-next" aria-label="下一位名家" onclick="ArticleStudy.slide(1)">刘渡舟 ›</button></div><div class="interp-help">在此卡片内左右滑动切换；上下滚动仍可正常阅读。</div></section>';
+    var l = AS.liu[String(id)], medicine = formulaMedicineCard(id);
+    carouselArticle = id;
+    carouselNames = medicine ? ['胡希恕', '刘渡舟', '方药解读'] : ['胡希恕', '刘渡舟'];
+    var slides = ['<div class="interp-slide">' + hu + '</div>', '<div class="interp-slide"><div class="hu-card liu-card"><div class="hu-head"><span class="hu-avatar liu">刘</span><div class="hu-person"><div class="hu-title">刘渡舟解读</div><div class="hu-sub">《伤寒论诠解》· 公开注解节选</div></div><span class="hu-tag">节选</span></div><div class="hu-text">' + esc(l.summary) + '</div><div class="hu-foot"><span>第 ' + id + ' 条 · 保留原注观点</span><a href="' + esc(l.source) + '" target="_blank" rel="noopener noreferrer">查看公开出处 ↗</a></div></div></div>'];
+    if (medicine) slides.push('<div class="interp-slide">' + medicine + '</div>');
+    var h = '<section class="interp-carousel" id="interp-carousel" aria-label="条文多维解读，左右滑动切换"><div class="interp-top"><b>条文解读</b><span id="interp-count">1 / ' + slides.length + ' · 胡希恕</span></div>';
+    h += '<div class="interp-viewport"><div class="interp-track" id="interp-track">' + slides.join('') + '</div></div>';
+    h += '<div class="interp-nav"><button id="interp-prev" aria-label="上一个解读维度" onclick="ArticleStudy.slide(-1)">‹ 胡希恕</button><div class="interp-dots">' + slides.map(function (_, i) { return '<i class="' + (i === 0 ? 'on' : '') + '"></i>'; }).join('') + '</div><button id="interp-next" aria-label="下一个解读维度" onclick="ArticleStudy.slide(1)">刘渡舟 ›</button></div><div class="interp-help">在此卡片内左右滑动切换；上下滚动仍可正常阅读。</div></section>';
     return h;
   }
   var carouselIndex = 0;
   function slide(delta) { setSlide(carouselIndex + delta); }
+  function syncCarouselHeight() {
+    var track = document.getElementById('interp-track'); if (!track) return;
+    var active = track.children[carouselIndex]; if (!active) return;
+    track.parentNode.style.height = active.offsetHeight + 'px';
+  }
   function setSlide(n) {
-    carouselIndex = Math.max(0, Math.min(1, n));
+    carouselIndex = Math.max(0, Math.min(carouselNames.length - 1, n));
+    carouselPositions[carouselArticle] = carouselIndex;
     var track = document.getElementById('interp-track'); if (!track) return;
     track.style.transform = 'translateX(' + (-carouselIndex * 100) + '%)';
-    var count = document.getElementById('interp-count'); if (count) count.textContent = (carouselIndex + 1) + ' / 2 · ' + (carouselIndex ? '刘渡舟' : '胡希恕');
+    var count = document.getElementById('interp-count'); if (count) count.textContent = (carouselIndex + 1) + ' / ' + carouselNames.length + ' · ' + carouselNames[carouselIndex];
     var dots = document.querySelectorAll('.interp-dots i'); dots.forEach(function (d, i) { d.classList.toggle('on', i === carouselIndex); });
     var prev = document.getElementById('interp-prev'), next = document.getElementById('interp-next');
-    if (prev) prev.disabled = carouselIndex === 0; if (next) next.disabled = carouselIndex === 1;
+    if (prev) { prev.disabled = carouselIndex === 0; prev.textContent = carouselIndex > 0 ? '‹ ' + carouselNames[carouselIndex - 1] : '‹ 胡希恕'; }
+    if (next) { next.disabled = carouselIndex === carouselNames.length - 1; next.textContent = carouselIndex < carouselNames.length - 1 ? carouselNames[carouselIndex + 1] + ' ›' : carouselNames[carouselIndex] + ' ›'; }
+    syncCarouselHeight();
   }
   function bindCarousel() {
     var box = document.getElementById('interp-carousel'), track = document.getElementById('interp-track'); if (!box || !track) return;
-    setSlide(0);
+    setSlide(carouselPositions[carouselArticle] || 0);
     var g = null;
     track.addEventListener('touchstart', function (e) {
       e.stopPropagation(); if (e.touches.length !== 1) { g = null; return; }
@@ -117,6 +163,8 @@
   }
   function afterRender() {
     bindCarousel();
+    requestAnimationFrame(syncCarouselHeight);
+    document.querySelectorAll('.fm-note').forEach(function (el) { el.addEventListener('toggle', syncCarouselHeight); });
     document.querySelectorAll('.term-mark').forEach(function (el) {
       el.addEventListener('click', function () { openTerm(parseInt(el.getAttribute('data-article'), 10), el.getAttribute('data-term')); });
     });

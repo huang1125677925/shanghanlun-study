@@ -116,7 +116,28 @@ assert study['articleTypes']['18']['primary'] == 'formula'
 assert study['articleTypes']['392']['primary'] == 'recovery'
 assert study['liu']['96']['summary'].startswith('本条论述少阳病')
 assert '荣卫不和' in study['liu']['53']['summary']
-print('Article study passed: 7 types, 34 themed chains, 77 terms, 162 annotated articles, 398 Liu excerpts.')
+fm = study['formulaMedicine']
+assert len(fm) == 220
+assert sum(len(item['formulas']) for item in fm.values()) == 260
+assert sum(f['hasPublicNote'] for item in fm.values() for f in item['formulas'].values()) == 230
+for aid, item in fm.items():
+    a = data['articles'][int(aid) - 1]
+    assert item['source'].startswith('http') and item['formulas'], aid
+    for name, f in item['formulas'].items():
+        assert name in a['text'], f'方名不属于本条: {aid} / {name}'
+        assert f['why'] and f['sourceType'], (aid, name)
+        assert not f['hasPublicNote'] or f['note'], (aid, name)
+        assert not f['hasPublicNote'] or f['noteSource'].startswith('http'), (aid, name)
+        assert not f['noteArticle'] or name in data['articles'][f['noteArticle'] - 1]['text'], (aid, name)
+        for role in f['herbs']:
+            assert role['names'] and role['role'] and role['basis'], (aid, name)
+            assert all(symptom in a['text'] for symptom in role['symptoms']), f'非本条药症: {aid} / {name} / {role}'
+assert all(name in data['articles'][75]['text'] for name in fm['76']['formulas']), '第76条栀子剂多方关系应完整'
+assert '往来寒热' in fm['96']['formulas']['小柴胡汤']['why']
+assert '和解少阳' in fm['96']['formulas']['小柴胡汤']['why']
+assert all('喘' not in r['symptoms'] for r in fm['38']['formulas']['大青龙汤']['herbs'])
+assert '筋惕肉瞤' in fm['38']['formulas']['大青龙汤']['caution']
+print('Article study passed: 7 types, 34 chains, 77 terms, 398 Liu excerpts, 220 formula-medicine articles, 260 formula links.')
 
 # --- app/www must be byte-identical to android/assets/www ---
 assets = ['index.html', 'style.css', 'app.js', 'data.js', 'jingluo_data.js',
