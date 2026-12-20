@@ -1613,7 +1613,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.4 · 方药与药症对应解读版<br>条文解读升级为三维滑动卡：胡希恕、刘渡舟、方药解读。220 条有方原文、260 个条文—方剂关系可查看选方理由、主要药物、药症对应、方义节选与本条禁忌；方药页优先采用刘渡舟《伤寒论诠解》公开方解，药物作用明确区分名家方解归纳与应用内本草提要。卡片高度随当前页调整，点方或点药返回保留当前解读页；原总开关同步控制三个维度。<br>保留 7 类条文分类、34 条主题脉络、77 个重点词注释、398 条双名家解读、113 方、150 味药、3D 经络穴位与脉诊模块。药症对应仅供经典学习，不把全方功效理解为单味药功效简单相加，不据此自行选方用药。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.4.1 · 方药与药症对应解读版<br>修复条文页切换学习状态或收藏后，解读卡跳回第一页且无法触摸滑动的问题；现就地重绘后会保留当前解读页签、圆点、按钮与滚动位置，并重新绑定轮播、术语弹注和方义展开事件。<br>条文解读升级为三维滑动卡：胡希恕、刘渡舟、方药解读。220 条有方原文、260 个条文—方剂关系可查看选方理由、主要药物、药症对应、方义节选与本条禁忌；方药页优先采用刘渡舟《伤寒论诠解》公开方解，药物作用明确区分名家方解归纳与应用内本草提要。卡片高度随当前页调整，点方或点药返回保留当前解读页；原总开关同步控制三个维度。<br>保留 7 类条文分类、34 条主题脉络、77 个重点词注释、398 条双名家解读、113 方、150 味药、3D 经络穴位与脉诊模块。药症对应仅供经典学习，不把全方功效理解为单味药功效简单相加，不据此自行选方用药。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1746,6 +1746,7 @@
       var articleId = parseInt(parts[1], 10);
       document.getElementById('view').innerHTML = viewArticle(articleId);
       bindArticleSwipe(articleId);
+      if (window.ArticleStudy) ArticleStudy.afterRender();
       window.scrollTo(0, y);
     } else if (parts[0] === 'fang' && parts[1] === 'compare') {
       document.getElementById('view').innerHTML = viewFangCompare({});

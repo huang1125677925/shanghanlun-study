@@ -233,10 +233,10 @@ for aid,item in formula_medicine.items():
     if len(roles)>=4:break
   groups={}
   for r in roles:
-   linked={s for s in r.get('symptoms',[]) if s in a['text']};text=r['role']
+   linked=[s for s in r.get('symptoms',[]) if s in a['text']];text=r['role']
    rules=[('不汗出',r'表闭|发汗散寒|开毛窍'),('无汗',r'表闭|发汗散寒|开毛窍'),('喘',r'平喘|利肺|宣肺'),('呕',r'止呕|和胃降逆'),('小便不利',r'利水|利小便|淡渗'),('烦躁',r'除烦|清热除烦'),('身疼痛',r'止疼痛|治身疼|止疼')]
    for sym,pattern in rules:
-    if sym in a['text'] and re.search(pattern,text):linked.add(sym)
+    if sym in a['text'] and re.search(pattern,text) and sym not in linked:linked.append(sym)
    key=text
    if key not in groups:groups[key]={'names':[],'role':text,'symptoms':[],'basis':r['basis']}
    groups[key]['names'].append(r['name']);groups[key]['basis']=r['basis']
