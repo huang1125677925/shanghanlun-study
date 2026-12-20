@@ -9,13 +9,15 @@
   P.pulses.forEach(function (p) { BY[p.id] = p; });
   var CAT = {};
   P.categories.forEach(function (c) { CAT[c.id] = c; });
-  var ART_PULSE = {};
-  P.pulses.forEach(function (p) {
-    p.arts.forEach(function (id) {
-      if (!ART_PULSE[id]) ART_PULSE[id] = [];
-      if (ART_PULSE[id].indexOf(p.id) < 0) ART_PULSE[id].push(p.id);
+  var ART_PULSE = P.articlePulses || {};
+  if (!P.articlePulses) {
+    P.pulses.forEach(function (p) {
+      p.arts.forEach(function (id) {
+        if (!ART_PULSE[id]) ART_PULSE[id] = [];
+        if (ART_PULSE[id].indexOf(p.id) < 0) ART_PULSE[id].push(p.id);
+      });
     });
-  });
+  }
   var gui = { cat: 'all', scope: 'all', q: '', artPulse: 'all', artSec: 'all', artQ: '', quiz: null };
 
   function esc(s) {
@@ -53,7 +55,8 @@
     var ids = ART_PULSE[id] || [];
     if (!ids.length) return '';
     var h = '<div class="card pulse-article-card"><div class="card-title">脉诊联动 <span class="small muted">原文 → 脉象</span></div>';
-    h += '<div class="small muted">本条可结合以下脉象学习。脉象是条文证据之一，请与症状、病程及治疗经过合读。</div>';
+    var names = ids.map(function (pid) { return BY[pid].name; });
+    h += '<div class="small muted">本条原文明确提到 <b class="pulse-identified">' + esc(names.join('、')) + '</b>。相兼脉按单脉分别拆读，可逐一点入对照；脉象是条文证据之一，请与症状、病程及治疗经过合读。</div>';
     h += '<div class="pulse-pills">' + ids.map(function (pid) { return pill(BY[pid]); }).join('') + '</div>';
     h += '<a class="text-link" onclick="Pulse.openArticlesFor(\'' + ids[0] + '\')" href="#/pulse/articles?pulse=' + ids[0] + '">查看「' + esc(BY[ids[0]].name) + '」相关脉证原文 →</a></div>';
     return h;
@@ -178,7 +181,7 @@
     h += '<div class="card"><div class="card-title">类脉鉴别</div><div class="pulse-pills">' + p.compare.map(function (pid) { return pill(BY[pid]); }).join('') + '</div><a class="text-link" href="#/pulse/compare">进入类脉对照，比较共同点和差异 →</a></div>';
     h += '<div class="card"><div class="card-title">《伤寒论》直接关联 <span class="small muted">' + p.arts.length + ' 条</span></div>';
     if (p.arts.length) {
-      h += '<div class="small muted">以下为本脉名或相兼脉的直接条文入口，并非说本脉可独立决定该条方证。</div><div class="pulse-art-list">' + p.arts.slice(0, 8).map(function (id) { return articleLink(id); }).join('') + '</div>';
+      h += '<div class="small muted">以下为原文明确提到本脉的条文；相兼脉如“浮紧”会同时计入浮与紧，但仍须结合症状与治疗经过合读。</div><div class="pulse-art-list">' + p.arts.slice(0, 8).map(function (id) { return articleLink(id); }).join('') + '</div>';
       if (p.arts.length > 8) h += '<a class="text-link" onclick="Pulse.openArticlesFor(\'' + p.id + '\')" href="#/pulse/articles?pulse=' + p.id + '">展开全部 ' + p.arts.length + ' 条 →</a>';
     } else {
       h += '<div class="pulse-no-article">本脉名未直接见于当前398条原文。请通过类脉鉴别和八要素继续学习，不以其他条文冒充直接引用。</div>';
@@ -231,13 +234,13 @@
     if (!list.length) return '<div class="empty"><b>没有匹配原文</b>可清除脉象或篇章筛选后重试</div>';
     return list.map(function (id) {
       var a = ART[id], matches = ART_PULSE[id] || [];
-      return '<div class="pulse-index-row"><a href="#/read/' + id + '"><span class="pulse-art-no">' + id + '</span><p>' + esc(a.text) + '</p><small>' + esc(D.sections[a.sec].short) + '</small></a>' + (matches.length ? '<div class="pulse-pills compact">' + matches.slice(0, 6).map(function (pid) { return pill(BY[pid]); }).join('') + '</div>' : '<div class="small muted">综合脉证条文 · 无已整理的单脉直链</div>') + '</div>';
+      return '<div class="pulse-index-row"><a href="#/read/' + id + '"><span class="pulse-art-no">' + id + '</span><p>' + esc(a.text) + '</p><small>' + esc(D.sections[a.sec].short) + '</small></a>' + (matches.length ? '<div class="pulse-pills compact">' + matches.slice(0, 8).map(function (pid) { return pill(BY[pid]); }).join('') + '</div>' : '<div class="small muted">含“脉”字但未识别到 28 脉具体脉名</div>') + '</div>';
     }).join('');
   }
   function viewArticles(q) {
     top('条文脉证', '150 条');
     if (q && q.pulse && BY[q.pulse]) { gui.artPulse = q.pulse; gui.artQ = ''; }
-    var h = '<div class="pulse-lead"><b>从“脉”字进入完整语境</b><p>覆盖当前398条中150条含“脉”原文；单脉筛选采用人工校订索引，相兼脉、分部脉与综合脉证需继续读全文。</p></div>';
+    var h = '<div class="pulse-lead"><b>从“脉”字进入完整语境</b><p>覆盖当前398条中150条含“脉”原文；按条文语境识别全部单脉与相兼脉（如“脉浮紧”同时标出浮、紧），并排除否定句、校注异文及“短气”“经脉动惕”等非脉名用字。</p></div>';
     h += '<div class="search-box"><span class="ic">⌕</span><input id="pulse-art-search" placeholder="搜索原文、条号或脉名…" value="' + esc(gui.artQ) + '" oninput="Pulse.searchArticles(this.value)"><span class="small muted" onclick="Pulse.clearArticleSearch()">清除</span></div>';
     h += '<div class="chips scroll"><button class="chip ' + (gui.artSec === 'all' ? 'on' : '') + '" onclick="Pulse.setArtSec(\'all\')">全部篇章</button>' + D.sections.map(function (s) { return '<button class="chip ' + (gui.artSec === String(s.idx) ? 'on' : '') + '" onclick="Pulse.setArtSec(\'' + s.idx + '\')">' + esc(s.short) + '</button>'; }).join('') + '</div>';
     h += '<div class="chips scroll"><button class="chip red ' + (gui.artPulse === 'all' ? 'on' : '') + '" onclick="Pulse.setArtPulse(\'all\')">全部脉证</button>' + P.pulses.filter(function (p) { return p.arts.length; }).map(function (p) { return '<button class="chip red ' + (gui.artPulse === p.id ? 'on' : '') + '" onclick="Pulse.setArtPulse(\'' + p.id + '\')">' + esc(p.name) + ' ' + p.arts.length + '</button>'; }).join('') + '</div>';
@@ -259,8 +262,11 @@
       bank.push(question('指下特征为“' + p.feature + '”，最符合哪一脉？', p.name, names, p.feature + ' 主病学习：' + p.main, p.arts[0], '#/pulse/pulse/' + p.id));
       bank.push(question('“' + p.name + '”按本模块分类属于哪一类？', CAT[p.cat].name, P.categories.map(function (c) { return c.name; }), CAT[p.cat].desc, 0, '#/pulse/pulse/' + p.id));
       if (p.arts.length) {
-        var a = ART[p.arts[0]];
-        bank.push(question('《伤寒论》第' + a.id + '条：“' + a.text + '” 本条直接关联哪一脉？', p.name, names, '条文须整体合读。' + p.name + '：' + p.feature, a.id, '#/pulse/pulse/' + p.id));
+        var exact = p.arts.filter(function (id) { return (ART_PULSE[id] || []).length === 1; })[0];
+        if (exact) {
+          var a = ART[exact];
+          bank.push(question('《伤寒论》第' + a.id + '条：“' + a.text + '” 本条原文明确提到哪一脉？', p.name, names, '条文须整体合读。' + p.name + '：' + p.feature, a.id, '#/pulse/pulse/' + p.id));
+        }
       }
     });
     bank.push(question('寸口布指时，应以何处定关？', '掌后高骨内侧', ['腕横纹中点', '肘横纹', '掌指关节'], '以桡骨茎突内侧定关，关前为寸，关后为尺。', 128, '#/pulse/method/fingers'));

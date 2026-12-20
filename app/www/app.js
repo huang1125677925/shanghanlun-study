@@ -136,6 +136,7 @@
     cloze: { total: 0 },
     herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} },
     fangCompare: { history: [] },
+    articleCompare: { history: [] },
     pulse: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } },
     jingluo: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } }
   };
@@ -160,6 +161,8 @@
       if (!s.jingluo.quiz.history) s.jingluo.quiz.history = [];
       if (!s.fangCompare || typeof s.fangCompare !== 'object') s.fangCompare = { history: [] };
       if (!Array.isArray(s.fangCompare.history)) s.fangCompare.history = [];
+      if (!s.articleCompare || typeof s.articleCompare !== 'object') s.articleCompare = { history: [] };
+      if (!Array.isArray(s.articleCompare.history)) s.articleCompare.history = [];
       if (!s.pulse || typeof s.pulse !== 'object') s.pulse = JSON.parse(JSON.stringify(DEFAULT.pulse));
       ['learn', 'learnAt', 'fav', 'notes'].forEach(function (k) { if (!s.pulse[k] || typeof s.pulse[k] !== 'object') s.pulse[k] = {}; });
       if (!s.pulse.quiz) s.pulse.quiz = { total: 0, correct: 0, history: [] };
@@ -209,6 +212,7 @@
   var ui = {
     readSec: 'all', readQ: '', readStatus: 'all',
     fangGroup: 'all', fangQ: '', fangCompare: { a: 0, b: 17 },
+    articleCompare: { a: 1, b: 2 },
     glossaryQ: '', searchQ: '',
     herbCat: 'all', herbQ: '', herbScope: 'all',
     quiz: null, cloze: null
@@ -433,6 +437,8 @@
     h += '</div>';
 
     h += '<div class="article-swipe-guide" id="swipe-guide"><span>‹ 上一条</span><b id="swipe-guide-text">左右滑动切换条文</b><span>下一条 ›</span></div>';
+    var cmpOther = defaultArticleCompareOther(id);
+    h += '<a class="fc-detail-launch ac-detail-launch" href="' + articleCompareUrl(id, cmpOther) + '"><span>⇄</span><span class="grow"><b>与其他条文对比</b><small>默认对读第 ' + cmpOther + ' 条，也可任选 398 条中任意一条</small></span><em>开始 ›</em></a>';
     if (window.Pulse) h += Pulse.articleCard(id);
     h += huCard(id);
     if (a.note) {
@@ -450,6 +456,181 @@
     if (id > 1) h += '<a href="#/read/' + (id - 1) + '"><span>上一条 · 第 ' + (id - 1) + ' 条</span>' + esc(ART[id - 1].text.slice(0, 16)) + '…</a>'; else h += '<span></span>';
     if (id < 398) h += '<a href="#/read/' + (id + 1) + '"><span>下一条 · 第 ' + (id + 1) + ' 条</span>' + esc(ART[id + 1].text.slice(0, 16)) + '…</a>';
     h += '</div></div>';
+    return h;
+  }
+
+  /* ---------- article comparison (v5.1) ---------- */
+  function validArticleId(v) {
+    var n = typeof v === 'number' ? v : parseInt(v, 10);
+    return Number.isInteger(n) && n >= 1 && n <= D.articles.length ? n : -1;
+  }
+  function articleCompareUrl(a, b) { return '#/read/compare?a=' + a + '&b=' + b; }
+  function defaultArticleCompareOther(id) {
+    var a = ART[id];
+    if (!a) return id === 1 ? 2 : 1;
+    var best = 0, bestDist = 9999;
+    D.articles.forEach(function (x) {
+      if (x.id === id) return;
+      var shared = x.fangs.some(function (n) { return a.fangs.indexOf(n) >= 0; });
+      if (!shared) return;
+      var dist = Math.abs(x.id - id);
+      if (dist < bestDist) { bestDist = dist; best = x.id; }
+    });
+    if (best) return best;
+    bestDist = 9999;
+    D.articles.forEach(function (x) {
+      if (x.id === id || x.sec !== a.sec) return;
+      var dist = Math.abs(x.id - id);
+      if (dist < bestDist) { bestDist = dist; best = x.id; }
+    });
+    return best || (id < D.articles.length ? id + 1 : id - 1);
+  }
+  function rememberArticleCompare(a, b) {
+    a = validArticleId(a); b = validArticleId(b);
+    if (a < 0 || b < 0 || a === b) return;
+    if (!S.articleCompare) S.articleCompare = { history: [] };
+    if (!Array.isArray(S.articleCompare.history)) S.articleCompare.history = [];
+    var first = S.articleCompare.history[0];
+    if (first && first.a === a && first.b === b) return;
+    S.articleCompare.history = S.articleCompare.history.filter(function (x) { return !(x.a === a && x.b === b); });
+    S.articleCompare.history.unshift({ a: a, b: b, date: todayStr() });
+    if (S.articleCompare.history.length > 8) S.articleCompare.history.length = 8;
+    save();
+  }
+  function articlePulseIds(id) {
+    return window.PULSE_DATA && PULSE_DATA.articlePulses ? (PULSE_DATA.articlePulses[String(id)] || []) : [];
+  }
+  function pulseNameById(pid) {
+    var ps = window.PULSE_DATA ? PULSE_DATA.pulses : [];
+    for (var i = 0; i < ps.length; i++) if (ps[i].id === pid) return ps[i].name;
+    return pid;
+  }
+  function pulseNameList(ids) {
+    return ids.map(function (pid) { return pulseNameById(pid).replace(/脉$/, ''); }).join('、');
+  }
+  function articleOptions(selected) {
+    return D.sections.map(function (sec) {
+      var opts = D.articles.filter(function (a) { return a.sec === sec.idx; }).map(function (a) {
+        var snippet = a.text.length > 18 ? a.text.slice(0, 18) + '…' : a.text;
+        return '<option value="' + a.id + '"' + (a.id === selected ? ' selected' : '') + '>第 ' + a.id + ' 条 · ' + esc(snippet) + '</option>';
+      }).join('');
+      return '<optgroup label="' + esc(sec.short) + '">' + opts + '</optgroup>';
+    }).join('');
+  }
+  function articleCompareData(a, b) {
+    var A = ART[a], B = ART[b];
+    var fa = A.fangs, fb = B.fangs;
+    var commonF = fa.filter(function (n) { return fb.indexOf(n) >= 0; });
+    var onlyFA = fa.filter(function (n) { return fb.indexOf(n) < 0; });
+    var onlyFB = fb.filter(function (n) { return fa.indexOf(n) < 0; });
+    var pa = articlePulseIds(a), pb = articlePulseIds(b);
+    var commonP = pa.filter(function (id) { return pb.indexOf(id) >= 0; });
+    var onlyPA = pa.filter(function (id) { return pb.indexOf(id) < 0; });
+    var onlyPB = pb.filter(function (id) { return pa.indexOf(id) < 0; });
+    var pta = (HUBY[a] && HUBY[a].points) || [];
+    var ptb = (HUBY[b] && HUBY[b].points) || [];
+    var commonPoints = pta.filter(function (n) { return ptb.indexOf(n) >= 0; });
+    return {
+      A: A, B: B, fa: fa, fb: fb, commonF: commonF, onlyFA: onlyFA, onlyFB: onlyFB,
+      pa: pa, pb: pb, commonP: commonP, onlyPA: onlyPA, onlyPB: onlyPB,
+      pta: pta, ptb: ptb, commonPoints: commonPoints,
+      sameSec: A.sec === B.sec
+    };
+  }
+  function acFormulaSet(label, names, side) {
+    var body = names.length ? names.map(function (n) {
+      var fid = FID[n];
+      return fid === undefined ? '<span class="ac-link">' + esc(n) + '</span>' : '<a class="ac-link" href="#/fang/' + fid + '">' + esc(n) + '</a>';
+    }).join('') : '<span class="small faint">无</span>';
+    return '<div class="ac-set-row ' + side + '"><span class="ac-set-label">' + label + '</span><div class="ac-links">' + body + '</div></div>';
+  }
+  function acPulseSet(label, ids, side) {
+    var body = ids.length ? ids.map(function (pid) {
+      return '<a class="ac-link pulse" href="#/pulse/pulse/' + pid + '">' + esc(pulseNameById(pid)) + '</a>';
+    }).join('') : '<span class="small faint">无</span>';
+    return '<div class="ac-set-row ' + side + '"><span class="ac-set-label">' + label + '</span><div class="ac-links">' + body + '</div></div>';
+  }
+  function viewArticleCompare(qs) {
+    qs = qs || {};
+    var qa = validArticleId(qs.a), qb = validArticleId(qs.b);
+    if (qa >= 0) {
+      ui.articleCompare.a = qa;
+      if (qb < 0) ui.articleCompare.b = defaultArticleCompareOther(qa);
+    }
+    if (qb >= 0) ui.articleCompare.b = qb;
+    var a = validArticleId(ui.articleCompare.a), b = validArticleId(ui.articleCompare.b);
+    if (a < 0) a = ui.articleCompare.a = 1;
+    if (b < 0) b = ui.articleCompare.b = defaultArticleCompareOther(a);
+    renderTopbar('条文对比', { back: '#/read', right: '原文 · 方证 · 脉证' });
+    var h = '<div class="fc-hero ac-hero"><div class="fc-hero-k">ARTICLE COMPARE</div><h1>条文对比分析</h1><p>任选两条原文，先看原文与篇章，再比方剂、识别脉象和胡希恕解读要点。</p></div>';
+    h += '<div class="fc-selectors ac-selectors"><label class="fc-selector a"><span class="fc-side">甲方</span><select id="acA" aria-label="选择甲方条文" onchange="App.setArticleCompare(\'a\',this.value)">' + articleOptions(a) + '</select></label>' +
+      '<button class="fc-swap" onclick="App.swapArticleCompare()" aria-label="交换两条条文">⇄<small>交换</small></button>' +
+      '<label class="fc-selector b"><span class="fc-side">乙方</span><select id="acB" aria-label="选择乙方条文" onchange="App.setArticleCompare(\'b\',this.value)">' + articleOptions(b) + '</select></label></div>';
+    var presets = [[2, 3, '2↔3 中风/伤寒'], [38, 39, '38↔39 大青龙'], [135, 138, '135↔138 陷胸'], [177, 178, '177↔178 结代'], [180, 263, '180↔263 阳明/少阳'], [71, 72, '71↔72 五苓散']];
+    h += '<div class="fc-presets"><span>常用对比</span><div class="chips scroll">' + presets.map(function (x) {
+      return '<button class="chip' + (a === x[0] && b === x[1] ? ' on red' : '') + '" onclick="App.chooseArticleCompare(' + x[0] + ',' + x[1] + ')">' + x[2] + '</button>';
+    }).join('') + '</div></div>';
+    if (a === b) {
+      return h + '<div class="empty card"><b>请选择两条不同的条文</b>当前甲方与乙方相同，更换其中一条即可开始对比。</div>';
+    }
+    rememberArticleCompare(a, b);
+    var c = articleCompareData(a, b);
+    var A = c.A, B = c.B, sa = SECBY[A.sec], sb = SECBY[B.sec];
+    var huA = HUBY[a] || { summary: '', points: [] }, huB = HUBY[b] || { summary: '', points: [] };
+    h += '<div class="fc-name-grid ac-name-grid"><a class="fc-name-card a" href="#/read/' + a + '"><span>甲方 · ' + esc(sa.short) + '</span><b>第 ' + a + ' 条</b><small class="ac-name-excerpt">' + esc(A.text.slice(0, 24)) + (A.text.length > 24 ? '…' : '') + '</small><em>打开条文 ›</em></a>' +
+      '<a class="fc-name-card b" href="#/read/' + b + '"><span>乙方 · ' + esc(sb.short) + '</span><b>第 ' + b + ' 条</b><small class="ac-name-excerpt">' + esc(B.text.slice(0, 24)) + (B.text.length > 24 ? '…' : '') + '</small><em>打开条文 ›</em></a></div>';
+    h += '<div class="fc-metrics ac-metrics"><div><b>' + (c.sameSec ? '同篇' : '跨篇') + '</b><span>所属篇章</span></div><div><b>' + c.commonF.length + ' 方</b><span>共同关联方剂</span></div><div><b>' + c.commonP.length + ' 脉</b><span>共同识别脉象</span></div><div><b>' + c.commonPoints.length + ' 个</b><span>共同解读要点</span></div></div>';
+
+    var conclusion = '';
+    conclusion += '<p>' + (c.sameSec ? '两条同属<b>' + esc(sa.short) + '</b>，可把同一篇章的共同语境作为底色，再比较主症、兼症、方药与转归。' : '这是跨篇比较：甲方属<b>' + esc(sa.short) + '</b>，乙方属<b>' + esc(sb.short) + '</b>。先分清各自所在篇章与病位病性，不把相似字面直接等同。') + '</p>';
+    if (c.commonF.length) conclusion += '<p>原文卡共同关联方剂：<b>' + esc(c.commonF.join('、')) + '</b>。可继续进入方卡核对组成与方证。</p>';
+    else if (c.fa.length || c.fb.length) conclusion += '<p>原文卡关联方剂不同：甲方为<b>' + esc(c.fa.length ? c.fa.join('、') : '未标方名') + '</b>，乙方为<b>' + esc(c.fb.length ? c.fb.join('、') : '未标方名') + '</b>。</p>';
+    else conclusion += '<p>两条原文均未直接标出方名，比较重点应放在主症、病机、治法与转归。</p>';
+    if (c.commonP.length) conclusion += '<p>两条都识别到<b>' + esc(pulseNameList(c.commonP)) + '</b>。相同脉象仍须放回各自症状与治疗经过中理解，不能据此认定同证同方。</p>';
+    else if (c.pa.length || c.pb.length) conclusion += '<p>识别脉象不同：甲方为<b>' + esc(c.pa.length ? pulseNameList(c.pa) : '未识别到具体28脉名') + '</b>；乙方为<b>' + esc(c.pb.length ? pulseNameList(c.pb) : '未识别到具体28脉名') + '</b>。</p>';
+    else conclusion += '<p>两条均未识别到具体28脉名，宜重点对读证候、误治经过、治法与预后。</p>';
+    if (c.commonPoints.length) conclusion += '<p>胡希恕解读的共同关键词：<b>' + esc(c.commonPoints.join('、')) + '</b>，可作为继续展开差异的锚点。</p>';
+    conclusion += '<div class="fc-caution">对比只归纳内置原文、方剂标签、脉象识别与学习精编文本；标签相同不等于病机相同，不构成选方或临床依据。</div>';
+    h += '<div class="card fc-reading ac-reading-conclusion"><div class="card-title">对比结论 · 学习抓手</div>' + conclusion + '</div>';
+
+    h += '<div class="sec-head"><h2>原文逐字对读</h2><span class="small muted">完整原文 · 可点入详情</span></div>';
+    h += '<div class="ac-text-grid"><a class="ac-text-card a" href="#/read/' + a + '"><span>甲方 · 第 ' + a + ' 条 · ' + esc(sa.short) + '</span><p>' + esc(A.text) + '</p><em>打开第 ' + a + ' 条 ›</em></a>' +
+      '<a class="ac-text-card b" href="#/read/' + b + '"><span>乙方 · 第 ' + b + ' 条 · ' + esc(sb.short) + '</span><p>' + esc(B.text) + '</p><em>打开第 ' + b + ' 条 ›</em></a></div>';
+
+    function compareRow(label, va, vb) {
+      return '<div class="fc-compare-row"><span class="fc-label">' + label + '</span><span>' + esc(va) + '</span><span>' + esc(vb) + '</span></div>';
+    }
+    h += '<div class="card"><div class="card-title">条文要素对照</div><div class="fc-compare-table ac-table"><div class="fc-compare-row head"><span>项目</span><span>第 ' + a + ' 条</span><span>第 ' + b + ' 条</span></div>' +
+      compareRow('所属篇章', sa.short, sb.short) +
+      compareRow('关联方剂', c.fa.length ? c.fa.join('、') : '—', c.fb.length ? c.fb.join('、') : '—') +
+      compareRow('识别脉象', c.pa.length ? pulseNameList(c.pa) : '—', c.pb.length ? pulseNameList(c.pb) : '—') +
+      compareRow('胡老要点', c.pta.length ? c.pta.join(' · ') : '—', c.ptb.length ? c.ptb.join(' · ') : '—') +
+      compareRow('学习状态', ['未学', '在学', '已掌握'][S.learn[a] || 0], ['未学', '在学', '已掌握'][S.learn[b] || 0]) +
+      compareRow('我的收藏', S.fav[a] ? '★ 已收藏' : '未收藏', S.fav[b] ? '★ 已收藏' : '未收藏') + '</div></div>';
+
+    h += '<div class="card"><div class="card-title">关联方剂对照</div>' +
+      acFormulaSet('共同', c.commonF, 'common') + acFormulaSet('仅甲', c.onlyFA, 'a') + acFormulaSet('仅乙', c.onlyFB, 'b');
+    var fidA = A.fangs.length ? FID[A.fangs[0]] : undefined, fidB = B.fangs.length ? FID[B.fangs[0]] : undefined;
+    if (fidA !== undefined && fidB !== undefined && fidA !== fidB) {
+      h += '<a class="text-link" href="#/fang/compare?a=' + fidA + '&b=' + fidB + '">继续对比「' + esc(A.fangs[0]) + '」与「' + esc(B.fangs[0]) + '」→</a>';
+    }
+    h += '</div>';
+
+    h += '<div class="card"><div class="card-title">识别脉象对照</div>' +
+      acPulseSet('共同', c.commonP, 'common') + acPulseSet('仅甲', c.onlyPA, 'a') + acPulseSet('仅乙', c.onlyPB, 'b') +
+      '<div class="small faint ac-footnote">识别依据原文“脉”字语境：相兼脉拆开，否定词、校注异文及非脉名用字不计。</div></div>';
+
+    h += '<div class="sec-head"><h2>胡希恕解读对读</h2><span class="small muted">学习精编 · 非逐字原话</span></div>';
+    h += '<div class="ac-reading-grid"><div class="ac-hu a"><span>甲方 · 第 ' + a + ' 条</span><p>' + esc(huA.summary || '本条暂无学习精编。') + '</p>' + (c.pta.length ? '<div class="chips">' + c.pta.map(function (p) { return '<span class="chip' + (c.commonPoints.indexOf(p) >= 0 ? ' on' : '') + '">' + esc(p) + '</span>'; }).join('') + '</div>' : '') + '</div>' +
+      '<div class="ac-hu b"><span>乙方 · 第 ' + b + ' 条</span><p>' + esc(huB.summary || '本条暂无学习精编。') + '</p>' + (c.ptb.length ? '<div class="chips">' + c.ptb.map(function (p) { return '<span class="chip' + (c.commonPoints.indexOf(p) >= 0 ? ' on' : '') + '">' + esc(p) + '</span>'; }).join('') + '</div>' : '') + '</div></div>';
+
+    var hist = (S.articleCompare.history || []).filter(function (x) { return validArticleId(x.a) >= 0 && validArticleId(x.b) >= 0 && x.a !== x.b; }).slice(0, 6);
+    if (hist.length) {
+      h += '<div class="card fc-history"><div class="card-title">最近条文对比 <span class="small muted">仅保存在本机</span></div><div class="chips">' + hist.map(function (x) {
+        return '<a class="chip" href="' + articleCompareUrl(x.a, x.b) + '">第 ' + x.a + ' 条 ↔ 第 ' + x.b + ' 条</a>';
+      }).join('') + '</div></div>';
+    }
+    h += '<div class="source-note">对比内容由 App 内置 398 条原文、方剂标签、脉象语境识别与胡希恕学习精编自动归纳。脉象识别是学习索引，不替代完整辨证；本页仅供经典学习，不作为临床诊疗、选方或用药依据。</div>';
     return h;
   }
 
@@ -1383,7 +1564,7 @@
     h += '<div class="card"><div class="card-title">设置</div><div class="row" style="margin-bottom:10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.0 · 脉诊学习版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置；新增脉诊学习模块，包含诊脉方法、二十八脉、类脉鉴别、六经与相兼脉、150 条含脉原文索引和自测。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.1 · 条文对比与脉证识别版<br>398 条均附胡希恕讲稿学习精编与辨证要点，并接入每日一条、搜索、背诵及方证测验；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方对比，自动分析共有药、独有药、剂量炮制、功效主证与关联原文；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置；脉诊学习模块包含诊脉方法、二十八脉、类脉鉴别、六经与相兼脉、150 条含脉原文索引和自测；新增任选两条原文对比，逐项对读原文、篇章、关联方剂、脉象与胡希恕要点，并按条文语境精准识别全部单脉与相兼脉。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1413,7 +1594,8 @@
 
     if (root === 'home') { html = viewHome(); }
     else if (root === 'read') {
-      if (parts[1]) { html = viewArticle(parseInt(parts[1], 10)); }
+      if (parts[1] === 'compare') { html = viewArticleCompare(qs); }
+      else if (parts[1]) { html = viewArticle(parseInt(parts[1], 10)); }
       else { html = viewRead(); }
     }
     else if (root === 'fang') {
@@ -1468,7 +1650,7 @@
 
     var viewEl = document.getElementById('view');
     viewEl.innerHTML = html;
-    var articleId = root === 'read' && parts[1] ? parseInt(parts[1], 10) : 0;
+    var articleId = root === 'read' && parts[1] && parts[1] !== 'compare' ? parseInt(parts[1], 10) : 0;
     var direction = articleId && currentArticleId && articleId !== currentArticleId ? (articleId > currentArticleId ? 'swipe-next' : 'swipe-prev') : '';
     viewEl.classList.remove('swipe-next', 'swipe-prev');
     if (direction) {
@@ -1505,6 +1687,9 @@
     }
     if (parts[0] === 'quiz' && parts[1] === 'run') {
       document.getElementById('view').innerHTML = viewQuizRun();
+      window.scrollTo(0, y);
+    } else if (parts[0] === 'read' && parts[1] === 'compare') {
+      document.getElementById('view').innerHTML = viewArticleCompare({});
       window.scrollTo(0, y);
     } else if (parts[0] === 'read' && parts[1]) {
       var articleId = parseInt(parts[1], 10);
@@ -1590,6 +1775,24 @@
     setHerbStart: function (v) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
       S.herb.start = v; save(); toast('本草计划日期已更新'); render();
+    },
+    setArticleCompare: function (side, value) {
+      var id = validArticleId(value); if (id < 0 || (side !== 'a' && side !== 'b')) return;
+      ui.articleCompare[side] = id;
+      replaceNavUrl(articleCompareUrl(ui.articleCompare.a, ui.articleCompare.b));
+      if (ui.articleCompare.a !== ui.articleCompare.b) rememberArticleCompare(ui.articleCompare.a, ui.articleCompare.b);
+      render();
+    },
+    swapArticleCompare: function () {
+      var t = ui.articleCompare.a; ui.articleCompare.a = ui.articleCompare.b; ui.articleCompare.b = t;
+      replaceNavUrl(articleCompareUrl(ui.articleCompare.a, ui.articleCompare.b));
+      rememberArticleCompare(ui.articleCompare.a, ui.articleCompare.b);
+      render();
+    },
+    chooseArticleCompare: function (a, b) {
+      a = validArticleId(a); b = validArticleId(b); if (a < 0 || b < 0) return;
+      ui.articleCompare = { a: a, b: b };
+      location.hash = articleCompareUrl(a, b);
     },
     setFangCompare: function (side, value) {
       var id = validFangId(value); if (id < 0 || (side !== 'a' && side !== 'b')) return;

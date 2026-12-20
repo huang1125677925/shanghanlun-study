@@ -106,10 +106,7 @@ for pulse in pulses:
     for key in ('name', 'feature', 'main', 'mechanism', 'skill', 'els'):
         assert pulse.get(key), f"脉象字段缺失: {pulse['id']} / {key}"
     assert set(pulse.get('compare', [])) <= set(pulse_ids), f"类脉引用无效: {pulse['id']}"
-    assert set(pulse.get('arts', [])) <= article_ids, f"脉诊条号无效: {pulse['id']}"
-by_pulse = {p['id']: p for p in pulses}
-for pid, ids in {'duan': [211], 'dong': [134], 'jie': [177, 178], 'dai': [177, 178], 'xian': [265], 'xi': [281], 'wei': [281]}.items():
-    assert all(x in by_pulse[pid]['arts'] for x in ids), f"重点脉证直链缺失: {pid}"
+    assert 'arts' not in pulse, f"单脉条文关联须由原文语境生成，不在内容源手填: {pulse['id']}"
 expected_pulse_articles = [a['id'] for a in data['articles'] if '脉' in a['text']]
 assert len(expected_pulse_articles) == 150, "含脉原文总数应为150"
 for group in ('methods', 'compares', 'compounds', 'six'):
@@ -120,9 +117,47 @@ pulse_js = (WWW / 'pulse_data.js').read_text()
 pm = re.search(r'window\.PULSE_DATA\s*=\s*(\{.*\});\s*$', pulse_js, re.S)
 assert pm, "pulse_data.js 格式无效"
 generated_pulse = json.loads(pm.group(1))
-expected_pulse_source = dict(pulse_source)
+article_pulses = generated_pulse.get('articlePulses', {})
+assert isinstance(article_pulses, dict) and len(article_pulses) == 138, "应有138条原文识别到具体脉名"
+for aid_text, mention_ids in article_pulses.items():
+    assert 1 <= int(aid_text) <= 398, f"脉证条号无效: {aid_text}"
+    assert len(mention_ids) == len(set(mention_ids)), f"脉证脉名重复: {aid_text}"
+    assert set(mention_ids) <= set(pulse_ids), f"脉证脉名无效: {aid_text}"
+for pulse in generated_pulse['pulses']:
+    expected_arts = sorted(int(aid) for aid, mids in article_pulses.items() if pulse['id'] in mids)
+    assert pulse.get('arts') == expected_arts, f"脉象条文与条文脉证映射不一致: {pulse['id']}"
+expected_pulse_source = json.loads(json.dumps(pulse_source))
 expected_pulse_source['articleIds'] = expected_pulse_articles
+expected_pulse_source['articlePulses'] = article_pulses
+for pulse in expected_pulse_source['pulses']:
+    pulse['arts'] = sorted(int(aid) for aid, mids in article_pulses.items() if pulse['id'] in mids)
 assert generated_pulse == expected_pulse_source, "pulse_data.js 与内容源或原文索引不同步"
+
+# 语境识别回归：浮紧同时得到浮、紧；分部脉、漏识反例与否定/异文/非脉名排除。
+exact_mentions = {
+    16: ['fu', 'jin'], 30: ['fu'], 38: ['fu', 'jin', 'wei', 'ruo'],
+    50: ['fu', 'jin', 'chi'], 113: ['ruo', 'fu'], 116: ['wei', 'shu', 'fu'],
+    134: ['fu', 'dong', 'shu', 'chi'], 148: ['xi', 'chen', 'jin'], 154: ['fu'],
+    160: ['wei'], 178: ['jie', 'dai'], 281: ['wei', 'xi'], 357: ['chen', 'chi'],
+    363: ['fu', 'shu', 'se'], 394: ['fu', 'chen', 'shi'],
+}
+for aid, want in exact_mentions.items():
+    got = article_pulses.get(str(aid), [])
+    assert got == want, f"第{aid}条脉证识别不符: {got} != {want}"
+for aid in (53, 75, 186, 223, 271, 292, 298, 362, 368, 370, 391, 398):
+    assert str(aid) not in article_pulses, f"第{aid}条不应识别出具体28脉名"
+assert 'xu' not in article_pulses.get('30', []), "“大为虚”不应误作虚脉"
+assert 'shi' not in article_pulses.get('94', []), "“一作尺脉实”异文不应计入"
+assert 'jin' not in article_pulses.get('394', []), "“一作紧”异文不应计入"
+assert 'xian' not in article_pulses.get('113', []) and 'jin' not in article_pulses.get('113', []), "“不弦紧”否定句不应计入"
+assert 'dong' not in article_pulses.get('160', []) and 'dong' not in article_pulses.get('178', []), "经脉动惕/脉来动不应误作动脉"
+assert 'duan' not in article_pulses.get('134', []) and 'duan' not in article_pulses.get('208', []), "短气不应误作短脉"
+by_pulse = {p['id']: p for p in generated_pulse['pulses']}
+for pid in ('ru', 'san', 'ge', 'v', 'lao', 'chang'):
+    assert by_pulse[pid]['arts'] == [], f"当前原文没有直接依据的脉不应硬连条文: {pid}"
+assert sum(1 for p in generated_pulse['pulses'] if p['arts']) == 22, "应有22脉在当前原文中有直接脉证关联"
+for pid, ids in {'duan': [211], 'dong': [134], 'jie': [177, 178], 'dai': [177, 178], 'xian': [265], 'xi': [281], 'wei': [281], 'fu': [1, 16, 38, 50], 'jin': [16, 38, 50]}.items():
+    assert all(x in by_pulse[pid]['arts'] for x in ids), f"重点脉证直链缺失: {pid} / {ids}"
 for f in ('pulse_data.js', 'pulse_ui.js'):
     assert (WWW / f).is_file(), f"脉诊资源缺失: {f}"
-print('Pulse dataset passed: 28 pulses, 6 methods, 10 comparisons, 12 compounds, 150 articles.')
+print('Pulse dataset passed: 28 pulses, 6 methods, 10 comparisons, 12 compounds, 150 articles, 138 named mappings.')
