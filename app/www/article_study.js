@@ -1,0 +1,152 @@
+/* ArticleStudy：条文类型、演进脉络、重点词弹注与双名家解读。 */
+(function () {
+  'use strict';
+  var AS = window.ARTICLE_STUDY;
+  if (!AS) { window.ArticleStudy = { commentaryCard: function () { return ''; } }; return; }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function art(id) { return DATA.articles[id - 1]; }
+  function typeOf(id) { return AS.articleTypes[String(id)] || { primary: 'syndrome', tags: ['syndrome'] }; }
+  function typeDef(key) { return AS.types[key] || AS.types.syndrome; }
+  function chain(id) { for (var i = 0; i < AS.chains.length; i++) if (AS.chains[i].id === id) return AS.chains[i]; return null; }
+  function chainsFor(id) { return (AS.articleChains[String(id)] || []).map(chain).filter(Boolean); }
+  function primaryChain(id) { var cs = chainsFor(id); return cs.filter(function (c) { return !c.fallback; })[0] || cs[0] || null; }
+  function typeBadge(key) { var t = typeDef(key); return '<span class="article-kind" style="--kind:' + t.color + '">' + esc(t.short) + '</span>'; }
+  function shortText(id, n) { var a = art(id); return a ? a.text.replace(/[，。；：].*$/, '').slice(0, n || 13) : ''; }
+  function transition(prev, curr) {
+    if (!prev) return '本组起点：先建立核心脉证与问题意识。';
+    var p = typeOf(prev).primary, c = typeOf(curr).primary;
+    var common = art(prev).fangs.filter(function (x) { return art(curr).fangs.indexOf(x) >= 0; });
+    if (common.length) return '同方递进：由第 ' + prev + ' 条到本条，继续比较' + common.join('、') + '的证候与用法。';
+    if (c === 'outline') return '由具体脉证回扣纲领，先立本条的概念与判别标准。';
+    if (c === 'mistreat') return '由正治转入失治、误治后的变证，重点看“何逆”与救误。';
+    if (c === 'treatment') return '由证候进入治法选择，重点看先后、缓急与禁忌。';
+    if (c === 'progress') return '由当前证候观察传变、欲解或预后，不把病程看成静止片段。';
+    if (c === 'formula') return '在前条基础上出现新的方证，重点抓主证与用方条件的变化。';
+    if (p === 'formula' && c === 'syndrome') return '方证之后补出脉证与鉴别，防止只会背方而不会辨证。';
+    return '承接第 ' + prev + ' 条，补充证候层次或提出新的鉴别点。';
+  }
+  function nodeWindow(ids, id) {
+    var at = ids.indexOf(id), from = Math.max(0, at - 2), to = Math.min(ids.length, at + 3);
+    if (to - from < 5) from = Math.max(0, to - 5);
+    return ids.slice(from, to);
+  }
+  function evolutionCard(id) {
+    var c = primaryChain(id); if (!c) return '';
+    var at = c.ids.indexOf(id), prev = at > 0 ? c.ids[at - 1] : 0, next = at >= 0 && at < c.ids.length - 1 ? c.ids[at + 1] : 0;
+    var h = '<section class="evolution-card" aria-label="条文演进脉络"><div class="evo-title"><span>条文脉络</span>' + typeBadge(typeOf(id).primary) + '<a href="#/read/map">全部脉络 ›</a></div>';
+    h += '<a class="evo-chain" href="#/read/map/' + c.id + '?focus=' + id + '"><b>' + esc(c.title) + '</b><span>第 ' + (at + 1) + ' / ' + c.ids.length + ' 步 · 展开 ›</span></a>';
+    h += '<p class="evo-desc">' + esc(c.desc) + '</p>';
+    var secondary = typeOf(id).tags.filter(function (x) { return x !== typeOf(id).primary; });
+    if (secondary.length) h += '<div class="evo-tags">本条兼涉 ' + secondary.map(function (x) { return typeBadge(x); }).join('') + '</div>';
+    h += '<div class="evo-flow">' + (prev ? '<a href="#/read/' + prev + '"><small>前承</small><b>第 ' + prev + ' 条</b><span>' + esc(shortText(prev)) + '</span></a>' : '<div><small>前承</small><b>本组起点</b></div>') +
+      '<i>→</i><a class="current" href="#/read/map/' + c.id + '?focus=' + id + '"><small>本条</small><b>第 ' + id + ' 条</b><span>' + esc(typeDef(typeOf(id).primary).name) + '</span></a><i>→</i>' +
+      (next ? '<a href="#/read/' + next + '"><small>后启</small><b>第 ' + next + ' 条</b><span>' + esc(shortText(next)) + '</span></a>' : '<div><small>后启</small><b>本组收束</b></div>') + '</div>';
+    h += '<div class="evo-nodes">' + nodeWindow(c.ids, id).map(function (n) { return '<a class="' + (n === id ? 'on' : '') + '" href="#/read/' + n + '">' + n + '</a>'; }).join('') + '</div>';
+    var others = chainsFor(id).filter(function (x) { return x.id !== c.id && !x.fallback; });
+    if (others.length) h += '<div class="evo-related">还可从 ' + others.map(function (x) { return '<a href="#/read/map/' + x.id + '?focus=' + id + '">' + esc(x.title.split('：')[0]) + '</a>'; }).join('') + ' 继续对照</div>';
+    h += '<div class="evo-source">脉络据原书顺序、方证主题及刘渡舟“条文组织排列”思路整理，是学习导航而非唯一分法。</div></section>';
+    return h;
+  }
+  function annotatedText(id) {
+    var a = art(id), spans = AS.articleTerms[String(id)] || [];
+    if (!a) return '';
+    var h = '', pos = 0;
+    spans.forEach(function (s) {
+      h += esc(a.text.slice(pos, s.start));
+      h += '<button type="button" class="term-mark" data-term="' + s.key + '" data-article="' + id + '" aria-label="查看' + esc(s.word) + '注释">' + esc(a.text.slice(s.start, s.end)) + '</button>';
+      pos = s.end;
+    });
+    h += esc(a.text.slice(pos));
+    return h;
+  }
+  function termCount(id) { return (AS.articleTerms[String(id)] || []).length; }
+  function openTerm(id, key) {
+    closeTerm();
+    var g = AS.terms.filter(function (x) { return x.key === key; })[0]; if (!g) return;
+    var src = AS.sources[g.source], a = art(id);
+    var sheet = document.createElement('div'); sheet.id = 'term-sheet'; sheet.className = 'term-sheet';
+    sheet.innerHTML = '<button class="term-mask" aria-label="关闭注释" onclick="ArticleStudy.closeTerm()"></button><section class="term-dialog" role="dialog" aria-modal="true" aria-labelledby="term-dialog-title"><div class="term-grip"></div><button class="term-close" aria-label="关闭" onclick="ArticleStudy.closeTerm()">×</button><div class="term-kicker">第 ' + id + ' 条 · 原文词语注释</div><h2 id="term-dialog-title">' + esc(g.term) + '</h2><div class="term-definition">' + esc(g.definition) + '</div><div class="term-background"><b>语境与背景</b><p>' + esc(g.background) + '</p></div><blockquote>' + esc(a.text) + '</blockquote><a class="term-source" href="' + esc(src.url) + '" target="_blank" rel="noopener noreferrer">参考：' + esc(src.name) + ' ↗</a><div class="term-disclaimer">注释综合公开资料作学习性简释；异义与版本差异需继续核对原注，不作为诊疗依据。</div></section>';
+    document.body.appendChild(sheet);
+    requestAnimationFrame(function () { sheet.classList.add('show'); var b = sheet.querySelector('.term-close'); if (b) b.focus(); });
+  }
+  function closeTerm() { var el = document.getElementById('term-sheet'); if (el && el.parentNode) el.parentNode.removeChild(el); }
+  function commentaryCard(id, hu) {
+    if (!hu) return '';
+    var l = AS.liu[String(id)];
+    var h = '<section class="interp-carousel" id="interp-carousel" aria-label="名家解读，左右滑动切换"><div class="interp-top"><b>名家解读</b><span id="interp-count">1 / 2 · 胡希恕</span></div>';
+    h += '<div class="interp-viewport"><div class="interp-track" id="interp-track"><div class="interp-slide">' + hu + '</div><div class="interp-slide"><div class="hu-card liu-card"><div class="hu-head"><span class="hu-avatar liu">刘</span><div class="hu-person"><div class="hu-title">刘渡舟解读</div><div class="hu-sub">《伤寒论诠解》· 公开注解节选</div></div><span class="hu-tag">节选</span></div><div class="hu-text">' + esc(l.summary) + '</div><div class="hu-foot"><span>第 ' + id + ' 条 · 保留原注观点</span><a href="' + esc(l.source) + '" target="_blank" rel="noopener noreferrer">查看公开出处 ↗</a></div></div></div></div></div>';
+    h += '<div class="interp-nav"><button id="interp-prev" aria-label="上一位名家" onclick="ArticleStudy.slide(-1)">‹ 胡希恕</button><div class="interp-dots"><i class="on"></i><i></i></div><button id="interp-next" aria-label="下一位名家" onclick="ArticleStudy.slide(1)">刘渡舟 ›</button></div><div class="interp-help">在此卡片内左右滑动切换；上下滚动仍可正常阅读。</div></section>';
+    return h;
+  }
+  var carouselIndex = 0;
+  function slide(delta) { setSlide(carouselIndex + delta); }
+  function setSlide(n) {
+    carouselIndex = Math.max(0, Math.min(1, n));
+    var track = document.getElementById('interp-track'); if (!track) return;
+    track.style.transform = 'translateX(' + (-carouselIndex * 100) + '%)';
+    var count = document.getElementById('interp-count'); if (count) count.textContent = (carouselIndex + 1) + ' / 2 · ' + (carouselIndex ? '刘渡舟' : '胡希恕');
+    var dots = document.querySelectorAll('.interp-dots i'); dots.forEach(function (d, i) { d.classList.toggle('on', i === carouselIndex); });
+    var prev = document.getElementById('interp-prev'), next = document.getElementById('interp-next');
+    if (prev) prev.disabled = carouselIndex === 0; if (next) next.disabled = carouselIndex === 1;
+  }
+  function bindCarousel() {
+    var box = document.getElementById('interp-carousel'), track = document.getElementById('interp-track'); if (!box || !track) return;
+    setSlide(0);
+    var g = null;
+    track.addEventListener('touchstart', function (e) {
+      e.stopPropagation(); if (e.touches.length !== 1) { g = null; return; }
+      if (e.target.closest('a,button')) { g = null; return; }
+      var t = e.touches[0]; g = { x: t.clientX, y: t.clientY, dx: 0, dy: 0, horizontal: false };
+    }, { passive: true });
+    track.addEventListener('touchmove', function (e) {
+      e.stopPropagation(); if (!g) return;
+      var t = e.touches[0]; g.dx = t.clientX - g.x; g.dy = t.clientY - g.y;
+      if (!g.horizontal) {
+        if (Math.abs(g.dy) > 10 && Math.abs(g.dy) > Math.abs(g.dx)) { g = null; return; }
+        if (Math.abs(g.dx) > 10 && Math.abs(g.dx) > Math.abs(g.dy) * 1.2) g.horizontal = true;
+      }
+      if (g.horizontal) { e.preventDefault(); track.style.transition = 'none'; track.style.transform = 'translateX(calc(' + (-carouselIndex * 100) + '% + ' + Math.max(-70, Math.min(70, g.dx * .35)) + 'px))'; }
+    }, { passive: false });
+    track.addEventListener('touchend', function (e) {
+      e.stopPropagation(); if (!g) return;
+      var go = g.horizontal && Math.abs(g.dx) > 45 && Math.abs(g.dx) > Math.abs(g.dy);
+      var dir = g.dx < 0 ? 1 : -1; g = null; track.style.transition = '';
+      if (go) setSlide(carouselIndex + dir); else setSlide(carouselIndex);
+    }, { passive: true });
+    track.addEventListener('touchcancel', function (e) { e.stopPropagation(); g = null; setSlide(carouselIndex); }, { passive: true });
+  }
+  function afterRender() {
+    bindCarousel();
+    document.querySelectorAll('.term-mark').forEach(function (el) {
+      el.addEventListener('click', function () { openTerm(parseInt(el.getAttribute('data-article'), 10), el.getAttribute('data-term')); });
+    });
+  }
+  function mapOverview() {
+    var h = '<div class="study-hero"><span>ARTICLE EVOLUTION</span><h1>条文演进脉络</h1><p>不只看“第几条”，也看“从哪一条来、向哪一条去”。34 条主题链与 10 段原书顺序可自由切换。</p></div>';
+    h += '<div class="map-note">脉络用于建立学习路径：同一方证可跨篇互见，同一原文也可能同时属于多条主题链。刘渡舟《伤寒论十四讲》的“条文组织排列”是重要参考。</div>';
+    AS.chains.filter(function (c) { return !c.fallback; }).forEach(function (c, i) {
+      h += '<a class="map-chain-card" href="#/read/map/' + c.id + '"><span class="map-chain-no">' + String(i + 1).padStart(2, '0') + '</span><div><b>' + esc(c.title) + '</b><p>' + esc(c.desc) + '</p><small>第 ' + c.ids[0] + '—' + c.ids[c.ids.length - 1] + ' 条 · 共 ' + c.ids.length + ' 个节点</small></div><em>›</em></a>';
+    });
+    h += '<div class="sec-head"><h2>原书顺序</h2><span class="small muted">按十篇回看</span></div><div class="map-sections">' + AS.chains.filter(function (c) { return c.fallback; }).map(function (c) { return '<a href="#/read/map/' + c.id + '"><b>' + esc(c.title.replace(' · 原书顺序', '')) + '</b><span>' + c.ids.length + ' 条 ›</span></a>'; }).join('') + '</div>';
+    h += '<a class="source-note" href="' + esc(AS.sources.liu14.url) + '" target="_blank" rel="noopener noreferrer">参考来源：' + esc(AS.sources.liu14.name) + ' ↗</a>';
+    return h;
+  }
+  function mapDetail(cid, focus) {
+    var c = chain(cid); if (!c) return '<div class="empty"><b>没有找到这条脉络</b><a href="#/read/map">返回脉络总览</a></div>';
+    focus = parseInt(focus, 10); if (c.ids.indexOf(focus) < 0) focus = c.ids[0];
+    var h = '<div class="study-hero compact"><span>前承 → 本条 → 后启</span><h1>' + esc(c.title) + '</h1><p>' + esc(c.desc) + '</p></div>';
+    h += '<div class="map-note">点击任一条进入原文；原文中的下划线词语可继续点按查看注释。</div><div class="evo-timeline">';
+    c.ids.forEach(function (id, i) {
+      var a = art(id), ty = typeOf(id).primary;
+      h += '<a class="evo-step ' + (id === focus ? 'focus' : '') + '" id="evo-step-' + id + '" href="#/read/' + id + '"><div class="evo-step-rail"><span>' + (i + 1) + '</span>' + (i < c.ids.length - 1 ? '<i></i>' : '') + '</div><div class="evo-step-body"><div><b>第 ' + id + ' 条</b>' + typeBadge(ty) + '</div><p>' + esc(a.text) + '</p><small>' + esc(transition(i ? c.ids[i - 1] : 0, id)) + '</small>' + (a.fangs.length ? '<div class="chips">' + a.fangs.map(function (f) { return '<span class="tag">' + esc(f) + '</span>'; }).join('') + '</div>' : '') + '</div></a>';
+    });
+    h += '</div><a class="source-note" href="' + esc(AS.sources.liu14.url) + '" target="_blank" rel="noopener noreferrer">脉络参考：' + esc(AS.sources.liu14.name) + ' ↗</a>';
+    return h;
+  }
+  window.ArticleStudy = {
+    typeOf: typeOf, typeDef: typeDef, typeBadge: typeBadge, evolutionCard: evolutionCard,
+    annotatedText: annotatedText, termCount: termCount, openTerm: openTerm, closeTerm: closeTerm,
+    commentaryCard: commentaryCard, afterRender: afterRender, mapOverview: mapOverview, mapDetail: mapDetail,
+    slide: slide, primaryChain: primaryChain, transition: transition
+  };
+})();

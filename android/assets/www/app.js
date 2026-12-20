@@ -89,7 +89,7 @@
     }
     el.addEventListener('touchstart', function (e) {
       if (e.touches.length !== 1) { g = null; return; }
-      if (e.target.closest('a,button,input,textarea')) { g = null; return; }
+      if (e.target.closest('a,button,input,textarea,.interp-carousel')) { g = null; return; }
       var t = e.touches[0];
       g = { x: t.clientX, y: t.clientY, lastX: t.clientX, lastY: t.clientY, tracking: false };
     }, { passive: true });
@@ -217,7 +217,7 @@
 
   /* ---------------- ui state ---------------- */
   var ui = {
-    readSec: 'all', readQ: '', readStatus: 'all',
+    readSec: 'all', readQ: '', readStatus: 'all', readMode: 'section',
     fangGroup: 'all', fangQ: '', fangCompare: { a: 0, b: 17 },
     articleCompare: { a: 1, b: 2 },
     glossaryQ: '', searchQ: '',
@@ -374,7 +374,11 @@
   function renderReadList() {
     var q = ui.readQ.trim();
     var list = D.articles.filter(function (a) {
-      if (ui.readSec !== 'all' && a.sec !== parseInt(ui.readSec, 10)) return false;
+      if (ui.readSec !== 'all') {
+        if (ui.readMode === 'type') {
+          if (ArticleStudy.typeOf(a.id).primary !== ui.readSec) return false;
+        } else if (a.sec !== parseInt(ui.readSec, 10)) return false;
+      }
       var stt = S.learn[a.id] || 0;
       if (ui.readStatus === 'learn' && stt !== 1) return false;
       if (ui.readStatus === 'mastered' && stt !== 2) return false;
@@ -392,7 +396,7 @@
       h += '<a class="art" href="#/read/' + a.id + '">' +
         '<span class="no" style="--pc:' + SEC_COLOR[a.sec] + '">' + a.id + '</span>' +
         '<div class="tx"><p>' + esc(a.text) + '</p><div class="meta">' +
-        '<span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' +
+        '<span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' + ArticleStudy.typeBadge(ArticleStudy.typeOf(a.id).primary) +
         a.fangs.slice(0, 2).map(function (n) { return '<span class="tag ">' + esc(n) + '</span>'; }).join('') +
         '<span class="art-badges">' +
         (S.fav[a.id] ? '<span class="fav" aria-label="已收藏">★</span>' : '') +
@@ -409,17 +413,28 @@
     renderTopbar('原文', { right: '398 条' });
     var h = '';
     h += '<div class="search-box"><span class="ic">⌕</span><input id="read-search" placeholder="搜索条文、方剂、关键词…" value="' + esc(ui.readQ) + '" oninput="App.filterRead(this.value)"><span class="small muted" id="read-clear" onclick="App.clearReadQ()" style="display:' + (ui.readQ ? 'inline' : 'none') + '">清除</span></div>';
+    h += '<div class="read-study-tools"><div class="seg read-mode"><button class="' + (ui.readMode === 'section' ? 'on' : '') + '" onclick="App.setReadMode(\'section\')">六经篇章</button><button class="' + (ui.readMode === 'type' ? 'on' : '') + '" onclick="App.setReadMode(\'type\')">条文类型</button></div><a href="#/read/map">演进脉络 ›</a></div>';
     h += '<div class="chips scroll" style="margin-bottom:9px">';
     h += '<button class="chip ' + (ui.readSec === 'all' ? 'on' : '') + '" onclick="App.setReadSec(\'all\')">全部 398</button>';
-    D.sections.forEach(function (s) {
-      h += '<button class="chip ' + (String(s.idx) === String(ui.readSec) ? 'on' : '') + '" onclick="App.setReadSec(' + s.idx + ')">' + esc(s.short) + '</button>';
-    });
+    if (ui.readMode === 'type') {
+      Object.keys(ARTICLE_STUDY.types).forEach(function (key) {
+        var n = D.articles.filter(function (a) { return ArticleStudy.typeOf(a.id).primary === key; }).length;
+        h += '<button class="chip ' + (ui.readSec === key ? 'on' : '') + '" onclick="App.setReadSec(\'' + key + '\')">' + esc(ARTICLE_STUDY.types[key].name) + ' ' + n + '</button>';
+      });
+    } else {
+      D.sections.forEach(function (s) {
+        h += '<button class="chip ' + (String(s.idx) === String(ui.readSec) ? 'on' : '') + '" onclick="App.setReadSec(' + s.idx + ')">' + esc(s.short) + '</button>';
+      });
+    }
     h += '</div>';
     h += '<div class="chips" style="margin-bottom:8px">';
     [['all', '全部'], ['learn', '在学'], ['mastered', '已掌握'], ['fav', '★ 收藏']].forEach(function (x) {
       h += '<button class="chip red ' + (ui.readStatus === x[0] ? 'on' : '') + '" onclick="App.setReadStatus(\'' + x[0] + '\')">' + x[1] + '</button>';
     });
     h += '</div>';
+    if (ui.readMode === 'type' && ui.readSec !== 'all' && ARTICLE_STUDY.types[ui.readSec]) {
+      h += '<div class="type-guide"><b>' + esc(ARTICLE_STUDY.types[ui.readSec].name) + '</b><p>' + esc(ARTICLE_STUDY.types[ui.readSec].desc) + '</p><span>每条设一个主类型；详情页同时显示本条兼涉的其他类型。</span></div>';
+    }
     h += '<div id="read-list">' + renderReadList() + '</div>';
     h += '<div class="small muted" id="read-count" style="margin:-2px 2px 8px"></div>';
     return h;
@@ -434,7 +449,8 @@
     var h = '<div class="art-detail">';
     h += '<div class="orig"><div class="no-line"><span class="no" style="color:' + SEC_COLOR[a.sec] + ';border-color:' + SEC_COLOR[a.sec] + '">' + esc(sec.short) + '</span><span class="small muted">' + esc(sec.title) + '</span>' +
       '<button class="btn sm ghost" style="margin-left:auto;padding:3px 10px" onclick="App.toggleFav(' + id + ')">' + (S.fav[id] ? '★ 已收藏' : '☆ 收藏') + '</button></div>';
-    h += '<div class="txt">' + esc(a.text) + '</div>';
+    h += '<div class="txt annotated-text">' + ArticleStudy.annotatedText(id) + '</div>';
+    if (ArticleStudy.termCount(id)) h += '<div class="term-hint">下划线为重点词 · 点按查看注释（本条 ' + ArticleStudy.termCount(id) + ' 处）</div>';
     var artPulses = articlePulseIds(id);
     if (a.fangs.length || artPulses.length) {
       /* 方剂与脉象同行：方剂居左，脉象标签靠右，不单独占行 */
@@ -452,9 +468,10 @@
     h += '</div>';
 
     h += '<div class="article-swipe-guide" id="swipe-guide"><span>‹ 上一条</span><b id="swipe-guide-text">左右滑动切换条文</b><span>下一条 ›</span></div>';
+    h += ArticleStudy.evolutionCard(id);
     var cmpOther = defaultArticleCompareOther(id);
     h += '<a class="fc-detail-launch ac-detail-launch" href="' + articleCompareUrl(id, cmpOther) + '"><span>⇄</span><span class="grow"><b>与其他条文对比</b><small>默认对读第 ' + cmpOther + ' 条，也可任选 398 条中任意一条</small></span><em>开始 ›</em></a>';
-    h += huCard(id);
+    h += ArticleStudy.commentaryCard(id, huCard(id));
     if (a.note) {
       h += '<div class="note-card"><div class="label">初学者导读</div><p>' + esc(a.note) + '</p></div>';
     }
@@ -471,6 +488,16 @@
     if (id < 398) h += '<a href="#/read/' + (id + 1) + '"><span>下一条 · 第 ' + (id + 1) + ' 条</span>' + esc(ART[id + 1].text.slice(0, 16)) + '…</a>';
     h += '</div></div>';
     return h;
+  }
+
+  function viewArticleMap(cid, qs) {
+    if (cid) {
+      var c = ARTICLE_STUDY.chains.filter(function (x) { return x.id === cid; })[0];
+      renderTopbar('脉络详情', { back: '#/read/map', right: c ? c.ids.length + ' 节点' : '' });
+      return ArticleStudy.mapDetail(cid, qs && qs.focus);
+    }
+    renderTopbar('条文脉络', { back: '#/read', right: '34 条主题链' });
+    return ArticleStudy.mapOverview();
   }
 
   /* ---------- article comparison (v5.1) ---------- */
@@ -1023,16 +1050,19 @@
       '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
+      '<li><b>按类型与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型；点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。</li>' +
+      '<li><b>双名家对读</b>　条文解读卡默认胡希恕，点右侧按钮或在卡片内左滑切换刘渡舟公开注解节选；卡片手势不会触发条文翻页。</li>' +
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
       '<li><b>学脉诊联条文</b>　底部点「脉诊」：先学诊脉 6 讲，再按六大类学二十八脉；每脉附指下要素、主病学习、机理、诊察技巧和类脉鉴别。条文原文卡下方与方剂同行的脉象标签可直接点入对应脉象卡。</li>' +
-      '<li><b>解读可一键开关</b>　「我的 → 设置 → 显示胡希恕解读」是全站总开关：关闭后条文、对比、搜索、体系、背诵与测验等页面都不再显示解读内容，再开启即恢复。</li>' +
+      '<li><b>解读可一键开关</b>　「我的 → 设置 → 显示名家解读」是全站总开关：关闭后条文、对比、搜索、体系、背诵与测验等页面都不再显示胡希恕、刘渡舟等解读内容，再开启即恢复。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
       '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、脉诊、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
       '<div class="card"><div class="card-title">经络模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">经络穴位模块为 v4.0 新增。国标定位据 GB/T 12346-2021《经穴名称与定位》（362 经穴，含印堂）；古籍原文据明·杨继洲《针灸大成》（公版古籍，WikiTCM 整理本转简体）；现代主治关键词参考《Chinese Acupuncture and Moxibustion》1999 经 TARA 整理；三维穴位坐标、经线与简化皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）/ BodyParts3D（CC BY-SA 2.1 Japan）。3D 展示仅为学习示意，存在简化与近似。</p></div>' +
       '<div class="card"><div class="card-title">脉诊模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">脉诊操作要点参照现行 GB/T 40665.4—2021《中医四诊操作规范 第4部分：切诊》作学习性编排；二十八脉与类脉内容结合《脉经》《濒湖脉学》等传统文献整理。条文索引覆盖当前 398 条中 150 条含“脉”原文，按原文语境统一识别单脉与相兼脉，并排除否定句、校注异文与非脉名用字；未直接出现的脉名会明确标注，不以其他条文冒充引用。</p></div>' +
+      '<div class="card"><div class="card-title">条文学习增强与资料口径</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">条文类型与 34 条主题脉络是学习整理，不代替原书篇次。脉络参考刘渡舟《伤寒论十四讲》“条文组织排列的意义”；刘渡舟解读为《伤寒论诠解》公开注解短节选，逐条附来源。术语注释参考高校医古文讲解、医院名医工作室资料及《注解伤寒论》，异义需结合原注与上下文复核。</p></div>' +
       '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
       '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。脉诊不得据单一脉名自我诊断、预测疾病或选方；明显不适、胸痛、晕厥、持续心悸或其他急重症表现应及时就医。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
   }
@@ -1579,11 +1609,11 @@
     }
 
     h += '<div class="card"><div class="card-title">设置</div>' +
-      '<div class="setting-row"><div class="grow"><div class="setting-title">显示胡希恕解读</div><div class="small muted">关闭后，条文、对比、搜索、体系、背诵与测验等页面均不再显示解读内容。</div></div><button id="hu-notes-switch" class="setting-switch" role="switch" aria-checked="' + showHu() + '" aria-label="显示胡希恕解读" onclick="App.toggleHuNotes()"><span class="switch-track" aria-hidden="true"><i></i></span><span class="switch-label">' + (showHu() ? '已开启' : '已关闭') + '</span></button></div>' +
+      '<div class="setting-row"><div class="grow"><div class="setting-title">显示名家解读</div><div class="small muted">控制胡希恕、刘渡舟等解读；关闭后，条文、对比、搜索、体系、背诵与测验等页面均不再显示。</div></div><button id="hu-notes-switch" class="setting-switch" role="switch" aria-checked="' + showHu() + '" aria-label="显示名家解读" onclick="App.toggleHuNotes()"><span class="switch-track" aria-hidden="true"><i></i></span><span class="switch-label">' + (showHu() ? '已开启' : '已关闭') + '</span></button></div>' +
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.2.1 · 解读显示开关版<br>398 条均附胡希恕讲稿学习精编与辨证要点，可在上方设置中一键关闭全站解读显示；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方、任选两条原文对比，逐项对读组成、方证、篇章、脉象与解读要点；脉诊学习模块包含诊脉方法、二十八脉、类脉鉴别、六经与相兼脉、150 条含脉原文索引和自测；条文页识别脉象以精简标签与方剂同行显示在原文卡下方，点击直达脉象详情；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.3 · 条文脉络与双名家解读版<br>新增 7 类条文分类、34 条主题演进脉络与原书顺序回看；77 个重点词在 162 条原文中提供 240 处可点击注释；398 条均附胡希恕学习精编及刘渡舟公开注解短节选，卡片内左右滑动切换且不影响条文翻页；名家解读可在上方设置中一键关闭。保留 113 方、150 味药、56 天中药学计划、84 天伤寒论计划、3D 经络穴位与脉诊模块；支持方剂、条文对比和返回位置恢复。<br>胡希恕解读为公开讲稿学习精编，非逐字原话；刘渡舟部分为《伤寒论诠解》公开注解节选，均附来源。术语注释综合高校讲解与历代注本，异义需核对原注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1614,6 +1644,7 @@
     if (root === 'home') { html = viewHome(); }
     else if (root === 'read') {
       if (parts[1] === 'compare') { html = viewArticleCompare(qs); }
+      else if (parts[1] === 'map') { html = viewArticleMap(parts[2], qs); }
       else if (parts[1]) { html = viewArticle(parseInt(parts[1], 10)); }
       else { html = viewRead(); }
     }
@@ -1668,8 +1699,9 @@
     else { html = viewHome(); tab = 'home'; }
 
     var viewEl = document.getElementById('view');
+    if (window.ArticleStudy) ArticleStudy.closeTerm();
     viewEl.innerHTML = html;
-    var articleId = root === 'read' && parts[1] && parts[1] !== 'compare' ? parseInt(parts[1], 10) : 0;
+    var articleId = root === 'read' && parts[1] && parts[1] !== 'compare' && parts[1] !== 'map' ? parseInt(parts[1], 10) : 0;
     var direction = articleId && currentArticleId && articleId !== currentArticleId ? (articleId > currentArticleId ? 'swipe-next' : 'swipe-prev') : '';
     viewEl.classList.remove('swipe-next', 'swipe-prev');
     if (direction) {
@@ -1677,7 +1709,7 @@
       viewEl.classList.add(direction);
     }
     currentArticleId = articleId;
-    if (articleId) bindArticleSwipe(articleId);
+    if (articleId) { bindArticleSwipe(articleId); ArticleStudy.afterRender(); }
     setActiveTab(tab);
     if (tab === 'read' && !parts[1]) {
       var rc = document.getElementById('read-count');
@@ -1766,6 +1798,7 @@
     },
     clearReadQ: function () { ui.readQ = ''; render(); },
     setReadSec: function (v) { ui.readSec = String(v); render(); },
+    setReadMode: function (v) { ui.readMode = v === 'type' ? 'type' : 'section'; ui.readSec = 'all'; render(); },
     setReadStatus: function (v) { ui.readStatus = v; render(); },
     setFangGroup: function (v) { ui.fangGroup = v; render(); },
     setHerbCat: function (v) { ui.herbCat = v; render(); },
@@ -1913,7 +1946,7 @@
       var y = window.scrollY || 0;
       render();
       window.scrollTo(0, y);
-      toast(S.settings.showHu ? '已显示胡希恕解读' : '已隐藏全部胡希恕解读');
+      toast(S.settings.showHu ? '已显示名家解读' : '已隐藏全部名家解读');
     },
     resetAll: function () {
       if (window.confirm('确定重置全部学习数据吗？进度、笔记、错题都会清空，且无法恢复。')) {

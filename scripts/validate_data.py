@@ -81,9 +81,47 @@ assert 'SPDX-License-Identifier: MIT' in (WWW / 'three.min.js').read_text(encodi
 assert (WWW / 'GLTFLoader.js').stat().st_size > 50_000
 assert 'class GLTFLoader extends THREE.Loader' in (WWW / 'GLTFLoader.js').read_text(encoding='utf-8')
 
+# --- 条文学习增强：类型、脉络、术语弹注、刘渡舟公开节选 ---
+study = load_js_object(WWW / 'article_study_data.js', r'window\.ARTICLE_STUDY')
+article_ids = {a['id'] for a in data['articles']}
+assert len(study['types']) == 7
+assert len(study['articleTypes']) == 398
+assert set(study['articleTypes']) == {str(i) for i in range(1, 399)}
+assert len(study['terms']) == 77
+assert len(study['articleTerms']) == 162
+assert sum(len(v) for v in study['articleTerms'].values()) == 240
+assert len([c for c in study['chains'] if not c.get('fallback')]) == 34
+assert len([c for c in study['chains'] if c.get('fallback')]) == 10
+assert len(study['liu']) == 398
+for aid in range(1, 399):
+    a = data['articles'][aid - 1]
+    typ = study['articleTypes'][str(aid)]
+    assert typ['primary'] in study['types'] and set(typ['tags']) <= set(study['types']), aid
+    assert study['articleChains'].get(str(aid)), f'条文缺少脉络: {aid}'
+    pos = 0
+    for sp in study['articleTerms'].get(str(aid), []):
+        assert sp['start'] == pos or sp['start'] > pos, f'术语区间重叠: {aid}'
+        assert a['text'][sp['start']:sp['end']] == sp['word'], f'术语原文不一致: {aid}'
+        pos = sp['end']
+    liu = study['liu'][str(aid)]
+    assert liu['summary'] and liu['source'].startswith('http'), f'刘渡舟节选不完整: {aid}'
+    assert len(liu['summary']) <= 250, f'节选应保持简短: {aid}'
+for c in study['chains']:
+    assert c['ids'] and len(c['ids']) == len(set(c['ids'])), c['id']
+    assert set(c['ids']) <= article_ids, c['id']
+for g in study['terms']:
+    assert g['definition'] and g['background'] and g['source'] in study['sources'], g['key']
+assert study['articleTypes']['17']['primary'] == 'treatment'
+assert study['articleTypes']['18']['primary'] == 'formula'
+assert study['articleTypes']['392']['primary'] == 'recovery'
+assert study['liu']['96']['summary'].startswith('本条论述少阳病')
+assert '荣卫不和' in study['liu']['53']['summary']
+print('Article study passed: 7 types, 34 themed chains, 77 terms, 162 annotated articles, 398 Liu excerpts.')
+
 # --- app/www must be byte-identical to android/assets/www ---
 assets = ['index.html', 'style.css', 'app.js', 'data.js', 'jingluo_data.js',
-          'jingluo_model.js', 'jingluo_ui.js', 'three.min.js', 'GLTFLoader.js', 'pulse_data.js', 'pulse_ui.js']
+          'jingluo_model.js', 'jingluo_ui.js', 'three.min.js', 'GLTFLoader.js', 'pulse_data.js', 'pulse_ui.js',
+          'article_study_data.js', 'article_study.js']
 for name in assets:
     a, b = WWW / name, ANDROID / name
     assert a.exists() and b.exists(), name
