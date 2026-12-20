@@ -435,17 +435,19 @@
     h += '<div class="orig"><div class="no-line"><span class="no" style="color:' + SEC_COLOR[a.sec] + ';border-color:' + SEC_COLOR[a.sec] + '">' + esc(sec.short) + '</span><span class="small muted">' + esc(sec.title) + '</span>' +
       '<button class="btn sm ghost" style="margin-left:auto;padding:3px 10px" onclick="App.toggleFav(' + id + ')">' + (S.fav[id] ? '★ 已收藏' : '☆ 收藏') + '</button></div>';
     h += '<div class="txt">' + esc(a.text) + '</div>';
-    if (a.fangs.length) {
+    var artPulses = articlePulseIds(id);
+    if (a.fangs.length || artPulses.length) {
+      /* 方剂与脉象同行：方剂居左，脉象标签靠右，不单独占行 */
       h += '<div class="fang-links">' + a.fangs.map(function (n) {
         var fid = FID[n];
         return fid === undefined ? '<span class="fang-link">' + esc(n) + '</span>' : '<a class="fang-link" href="#/fang/' + fid + '">' + esc(n) + '</a>';
-      }).join('') + '</div>';
-    }
-    var artPulses = articlePulseIds(id);
-    if (artPulses.length) {
-      h += '<div class="art-pulse-row"><span class="art-pulse-label">脉象</span>' + artPulses.map(function (pid) {
-        return '<a class="art-pulse-tag" href="#/pulse/pulse/' + pid + '">' + esc(pulseNameById(pid)) + '</a>';
-      }).join('') + '</div>';
+      }).join('');
+      if (artPulses.length) {
+        h += '<span class="art-pulse-group">' + artPulses.map(function (pid) {
+          return '<a class="art-pulse-tag" href="#/pulse/pulse/' + pid + '">' + esc(pulseNameById(pid)) + '</a>';
+        }).join('') + '</span>';
+      }
+      h += '</div>';
     }
     h += '</div>';
 
@@ -1024,7 +1026,7 @@
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
-      '<li><b>学脉诊联条文</b>　底部点「脉诊」：先学诊脉 6 讲，再按六大类学二十八脉；每脉附指下要素、主病学习、机理、诊察技巧和类脉鉴别。条文原文卡下方的「脉象」标签可直接点入对应脉象卡。</li>' +
+      '<li><b>学脉诊联条文</b>　底部点「脉诊」：先学诊脉 6 讲，再按六大类学二十八脉；每脉附指下要素、主病学习、机理、诊察技巧和类脉鉴别。条文原文卡下方与方剂同行的脉象标签可直接点入对应脉象卡。</li>' +
       '<li><b>解读可一键开关</b>　「我的 → 设置 → 显示胡希恕解读」是全站总开关：关闭后条文、对比、搜索、体系、背诵与测验等页面都不再显示解读内容，再开启即恢复。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
@@ -1581,7 +1583,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.2 · 解读显示开关版<br>398 条均附胡希恕讲稿学习精编与辨证要点，可在上方设置中一键关闭全站解读显示；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方、任选两条原文对比，逐项对读组成、方证、篇章、脉象与解读要点；脉诊学习模块包含诊脉方法、二十八脉、类脉鉴别、六经与相兼脉、150 条含脉原文索引和自测；条文页识别脉象以精简标签内嵌在原文卡下方，点击直达脉象详情；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.2.1 · 解读显示开关版<br>398 条均附胡希恕讲稿学习精编与辨证要点，可在上方设置中一键关闭全站解读显示；保留 113 方、150 味药、药性总论 7 课、56 天中药学计划和 84 天伤寒论计划；含经络穴位 3D 模块与《针灸大成》选读；支持任选两方、任选两条原文对比，逐项对读组成、方证、篇章、脉象与解读要点；脉诊学习模块包含诊脉方法、二十八脉、类脉鉴别、六经与相兼脉、150 条含脉原文索引和自测；条文页识别脉象以精简标签与方剂同行显示在原文卡下方，点击直达脉象详情；详情页返回会回到实际来源页，并恢复筛选、对比选择、测验进度和滚动位置。<br>解读依据公开讲稿压缩整理，非逐字原话；原讲稿缺略处另行标注。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
