@@ -142,6 +142,7 @@
     fangCompare: { history: [] },
     articleCompare: { history: [] },
     settings: { showHu: true },
+    read: { mode: 'section', sec: 'all', status: 'all', y: 0, anchor: 0, offset: 0 },
     pulse: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } },
     jingluo: { learn: {}, learnAt: {}, fav: {}, notes: {}, quiz: { total: 0, correct: 0, history: [] } }
   };
@@ -170,6 +171,20 @@
       if (!Array.isArray(s.articleCompare.history)) s.articleCompare.history = [];
       if (!s.settings || typeof s.settings !== 'object') s.settings = { showHu: true };
       if (typeof s.settings.showHu !== 'boolean') s.settings.showHu = true;
+      /* 原文阅读位置（v5.5）：筛选模式与上次所看条目，旧数据自动补齐 */
+      if (!s.read || typeof s.read !== 'object') s.read = JSON.parse(JSON.stringify(DEFAULT.read));
+      if (s.read.mode !== 'type') s.read.mode = 'section';
+      s.read.sec = s.read.sec == null ? 'all' : String(s.read.sec);
+      if (s.read.mode === 'type') {
+        if (s.read.sec !== 'all' && !(window.ARTICLE_STUDY && ARTICLE_STUDY.types && ARTICLE_STUDY.types[s.read.sec])) s.read.sec = 'all';
+      } else if (s.read.sec !== 'all' && !SECBY[parseInt(s.read.sec, 10)]) {
+        s.read.sec = 'all';
+      }
+      if (['all', 'learn', 'mastered', 'fav'].indexOf(s.read.status) < 0) s.read.status = 'all';
+      s.read.y = Math.max(0, Number(s.read.y) || 0);
+      s.read.anchor = parseInt(s.read.anchor, 10) || 0;
+      if (!(s.read.anchor >= 1 && s.read.anchor <= 398)) s.read.anchor = 0;
+      s.read.offset = Number(s.read.offset) || 0;
       if (!s.pulse || typeof s.pulse !== 'object') s.pulse = JSON.parse(JSON.stringify(DEFAULT.pulse));
       ['learn', 'learnAt', 'fav', 'notes'].forEach(function (k) { if (!s.pulse[k] || typeof s.pulse[k] !== 'object') s.pulse[k] = {}; });
       if (!s.pulse.quiz) s.pulse.quiz = { total: 0, correct: 0, history: [] };
@@ -217,7 +232,7 @@
 
   /* ---------------- ui state ---------------- */
   var ui = {
-    readSec: 'all', readQ: '', readStatus: 'all', readMode: 'section',
+    readSec: S.read.sec, readQ: '', readStatus: S.read.status, readMode: S.read.mode,
     fangGroup: 'all', fangQ: '', fangCompare: { a: 0, b: 17 },
     articleCompare: { a: 1, b: 2 },
     glossaryQ: '', searchQ: '',
@@ -229,6 +244,8 @@
   var navCurrent = { idx: 0, hash: '', y: 0 };
   var navPositions = {};
   var navPendingY = null;
+  var navEntryIsNew = true;
+  var lastRenderedHash = '';
   function navStateIndex(st) {
     return st && Number.isInteger(st.shlNav) && st.shlNav >= 0 ? st.shlNav : -1;
   }
@@ -265,6 +282,76 @@
       history.replaceState({ shlNav: 0, shlY: 0 }, '', target);
       render();
     } else location.hash = target;
+  }
+
+  /* ---------------- 原文阅读位置（v5.5） ----------------
+     原文列表不是无状态的：把「所看条目 + 该条在屏幕中的位置 + 筛选条件」写入本机状态。
+     从底部标签、详情返回、其他模块切回，甚至重启应用后，进入原文页都会接着上次的位置往下读。 */
+  var readPosTimer = null;
+  function isReadListHash(h) {
+    var raw = String(h || '').replace(/^#\/?/, '');
+    var path = raw.split('?')[0].split('/').filter(function (x) { return x !== ''; });
+    return path[0] === 'read' && !path[1];
+  }
+  function ensureReadState() {
+    if (!S.read || typeof S.read !== 'object') S.read = JSON.parse(JSON.stringify(DEFAULT.read));
+    return S.read;
+  }
+  function syncReadFilters() {
+    var r = ensureReadState();
+    r.mode = ui.readMode; r.sec = String(ui.readSec); r.status = ui.readStatus;
+  }
+  function resetReadPos() {
+    var r = ensureReadState();
+    r.y = 0; r.anchor = 0; r.offset = 0;
+  }
+  /* 记录当前原文列表：第一条仍在屏幕内的条文作锚点，offset 为它距屏幕顶部的像素（可为负）。 */
+  function captureReadPos() {
+    var list = document.getElementById('read-list');
+    if (!list) return;
+    var r = ensureReadState();
+    r.y = Math.max(0, window.scrollY || 0);
+    r.anchor = 0; r.offset = 0;
+    var els = list.querySelectorAll('.art');
+    for (var i = 0; i < els.length; i++) {
+      var rect = els[i].getBoundingClientRect();
+      if (rect.bottom > 0) {
+        var m = /\/read\/(\d+)$/.exec(els[i].getAttribute('href') || '');
+        if (m) { r.anchor = parseInt(m[1], 10) || 0; r.offset = rect.top; }
+        break;
+      }
+    }
+    syncReadFilters();
+  }
+  function queueReadPosSave() {
+    if (readPosTimer) return;
+    readPosTimer = setTimeout(function () {
+      readPosTimer = null;
+      if (!isReadListHash(location.hash || '#/home')) return;
+      captureReadPos();
+      save();
+    }, 400);
+  }
+  function flushReadPosSave() {
+    if (readPosTimer) { clearTimeout(readPosTimer); readPosTimer = null; }
+    if (!isReadListHash(location.hash || '#/home')) return;
+    captureReadPos();
+    save();
+  }
+  /* 依据锚点条文还原滚动位置；条文被筛掉时退回上次像素位置。 */
+  function readResumeTarget() {
+    var r = ensureReadState();
+    var saved = Math.max(0, Number(r.y) || 0);
+    var el = null;
+    if (r.anchor) {
+      var list = document.getElementById('read-list');
+      if (list) el = list.querySelector('.art[href="#/read/' + r.anchor + '"]');
+    }
+    if (el) {
+      var rect = el.getBoundingClientRect();
+      return { y: Math.max(0, (window.scrollY || 0) + rect.top - (Number(r.offset) || 0)), el: el };
+    }
+    return { y: saved, el: null };
   }
 
   /* =====================================================
@@ -1050,7 +1137,7 @@
       '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
-      '<li><b>按类型与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型；点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。</li>' +
+      '<li><b>按类型与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型；点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。原文列表会记住上次看到的条目、滚动位置和筛选条件：切到其他页面再回来，或重启应用后进入原文页，会自动回到上次阅读的位置继续往下读。</li>' +
       '<li><b>三维条文解读</b>　有方名的条文可依次切换胡希恕、刘渡舟和方药解读；方药页说明选方理由、主要药物与本条症状的对应、方义节选和禁忌。卡片横滑不会触发条文翻页，点药返回仍保留当前页。</li>' +
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
@@ -1628,6 +1715,12 @@
   }
   function render() {
     if (window.Jingluo && Jingluo.beforeRender) Jingluo.beforeRender();
+    /* 离开原文列表去往其他页面：先把当前所看条目与位置记到本机状态。 */
+    if (isReadListHash(lastRenderedHash) && !isReadListHash(location.hash || '#/home')) {
+      if (readPosTimer) { clearTimeout(readPosTimer); readPosTimer = null; }
+      captureReadPos();
+      save();
+    }
     var raw = location.hash.replace(/^#\/?/, '');
     var qi = raw.indexOf('?');
     var qs = {};
@@ -1719,12 +1812,29 @@
       var hc = document.getElementById('herb-count');
       if (hc) hc.textContent = '共 ' + document.querySelectorAll('#herb-list .herb-item').length + ' 味' + (ui.herbQ ? ' · 关键词「' + ui.herbQ + '」' : '');
     }
+    var nowHash = location.hash || '#/home';
     var targetY = navPendingY === null ? 0 : navPendingY;
+    var resumedAnchor = null, resumed = false;
+    /* 以新历史项进入原文列表（点底部「原文」、从其他标签/页面切回、重启后直接打开）：
+       不再回到顶部，而是接上次阅读的条目继续往下。系统返回/前进仍按历史项恢复。 */
+    if (navEntryIsNew && isReadListHash(nowHash)) {
+      var rp = readResumeTarget();
+      targetY = rp.y;
+      resumedAnchor = rp.el;
+      resumed = targetY > 0;
+    }
     navPendingY = null;
     window.scrollTo(0, targetY);
-    navCurrent.hash = location.hash || '#/home';
+    if (resumedAnchor) {
+      resumedAnchor.classList.remove('resume-flash');
+      void resumedAnchor.offsetWidth;
+      resumedAnchor.classList.add('resume-flash');
+    }
+    navCurrent.hash = nowHash;
     navCurrent.y = targetY;
     navPositions[navCurrent.idx] = targetY;
+    lastRenderedHash = nowHash;
+    if (resumed && targetY >= 80) toast('已回到上次阅读的位置');
     if (meridianView && window.Jingluo && Jingluo.afterRender) { try { Jingluo.afterRender(meridianView); } catch (e) { } }
   }
   function rerenderInPlace() {
@@ -1767,10 +1877,12 @@
       /* 普通内部链接或直接 hash 赋值：新建一个应用历史项。 */
       idx = navCurrent.idx + 1;
       navPendingY = 0;
+      navEntryIsNew = true;
       navPositions[idx] = 0;
       if (history.replaceState) history.replaceState({ shlNav: idx, shlY: 0 }, '', location.href);
     } else {
       /* 系统返回/前进或页面返回：恢复该历史项离开时的位置。 */
+      navEntryIsNew = false;
       navPendingY = navPositions[idx] !== undefined ? navPositions[idx] : Math.max(0, st.shlY || 0);
       navPositions[idx] = navPendingY;
     }
@@ -1781,11 +1893,16 @@
     if (!navCurrent) return;
     navCurrent.y = Math.max(0, window.scrollY || 0);
     navPositions[navCurrent.idx] = navCurrent.y;
+    if (isReadListHash(location.hash || '#/home')) queueReadPosSave();
   }, { passive: true });
-  window.addEventListener('pagehide', saveNavCurrent);
+  window.addEventListener('pagehide', function () { flushReadPosSave(); saveNavCurrent(); });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) flushReadPosSave(); });
   document.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href^="#/"]') : null;
-    if (a) saveNavCurrent();
+    if (a) {
+      if (isReadListHash(location.hash || '#/home') && !isReadListHash(a.getAttribute('href'))) flushReadPosSave();
+      saveNavCurrent();
+    }
   }, true);
 
   var App = {
@@ -1798,9 +1915,9 @@
       var cl = document.getElementById('read-clear'); if (cl) cl.style.display = v ? 'inline' : 'none';
     },
     clearReadQ: function () { ui.readQ = ''; render(); },
-    setReadSec: function (v) { ui.readSec = String(v); render(); },
-    setReadMode: function (v) { ui.readMode = v === 'type' ? 'type' : 'section'; ui.readSec = 'all'; render(); },
-    setReadStatus: function (v) { ui.readStatus = v; render(); },
+    setReadSec: function (v) { ui.readSec = String(v); syncReadFilters(); resetReadPos(); save(); render(); },
+    setReadMode: function (v) { ui.readMode = v === 'type' ? 'type' : 'section'; ui.readSec = 'all'; syncReadFilters(); resetReadPos(); save(); render(); },
+    setReadStatus: function (v) { ui.readStatus = v; syncReadFilters(); resetReadPos(); save(); render(); },
     setFangGroup: function (v) { ui.fangGroup = v; render(); },
     setHerbCat: function (v) { ui.herbCat = v; render(); },
     setHerbScope: function (v) { ui.herbScope = v; render(); },
@@ -1954,6 +2071,8 @@
         if (window.Jingluo && Jingluo.beforeRender) Jingluo.beforeRender();
         S = JSON.parse(JSON.stringify(DEFAULT));
         ui.quiz = null; ui.cloze = null;
+        ui.readSec = 'all'; ui.readStatus = 'all'; ui.readMode = 'section'; ui.readQ = '';
+        if (readPosTimer) { clearTimeout(readPosTimer); readPosTimer = null; }
         save(); toast('已重置'); location.hash = '#/home'; render();
       }
     }
@@ -1981,6 +2100,7 @@
     if (history.replaceState) history.replaceState({ shlNav: 0, shlY: 0 }, '', location.href);
   }
   var initialY = initialNavIdx > 0 && history.state ? Math.max(0, history.state.shlY || 0) : 0;
+  navEntryIsNew = !(initialNavIdx > 0);
   navCurrent = { idx: initialNavIdx, hash: location.hash || '#/home', y: initialY };
   navPositions[initialNavIdx] = initialY;
   navPendingY = initialY;

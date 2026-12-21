@@ -124,6 +124,9 @@ input,textarea{font-family:inherit}
 .st.s1{background:rgba(176,141,87,.16);color:#8a6a38}
 .st.s2{background:var(--green-soft);color:var(--green)}
 .art .fav{position:static;font-size:13px;line-height:1;color:var(--gold)}
+.art.resume-flash{animation:resumeFlash 1.6s ease}
+@keyframes resumeFlash{0%{background:rgba(181,118,44,.24);border-color:rgba(181,118,44,.7)}100%{background:var(--card);border-color:var(--line2)}}
+@media (prefers-reduced-motion:reduce){.art.resume-flash{animation:none;box-shadow:0 0 0 2px rgba(181,118,44,.35)}}
 .art-detail .orig{background:linear-gradient(180deg,#fffdf7,#fcf6e9);border:1px solid rgba(176,141,87,.35);border-radius:16px;padding:18px 17px 16px;position:relative;box-shadow:var(--shadow);margin-bottom:12px}
 .art-detail .orig .no-line{display:flex;align-items:center;gap:8px;margin-bottom:10px}
 .art-detail .orig .no{font-family:var(--serif);color:var(--red);font-weight:700;font-size:13px;letter-spacing:.06em;border:1px solid rgba(156,47,36,.4);border-radius:5px;padding:1px 8px}
