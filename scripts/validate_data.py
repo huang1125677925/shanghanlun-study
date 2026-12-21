@@ -137,7 +137,24 @@ assert '往来寒热' in fm['96']['formulas']['小柴胡汤']['why']
 assert '和解少阳' in fm['96']['formulas']['小柴胡汤']['why']
 assert all('喘' not in r['symptoms'] for r in fm['38']['formulas']['大青龙汤']['herbs'])
 assert '筋惕肉瞤' in fm['38']['formulas']['大青龙汤']['caution']
-print('Article study passed: 7 types, 34 chains, 77 terms, 398 Liu excerpts, 220 formula-medicine articles, 260 formula links.')
+# 治法学习：13 类覆盖全部条文；一条可兼涉多法，主治法必须包含在分类中。
+therapies = study.get('therapies', {})
+article_therapies = study.get('articleTherapies', {})
+assert len(therapies) == 13, '治法分类应为13类'
+assert set(article_therapies) == {str(i) for i in range(1, 399)}, '治法总结必须覆盖398条'
+for aid, item in article_therapies.items():
+    assert item.get('summary') and item.get('basis'), f'第{aid}条治法总结或依据缺失'
+    assert item.get('categories'), f'第{aid}条治法分类为空'
+    assert item['primary'] in item['categories'], f'第{aid}条主治法不在兼涉分类中'
+    assert len(item['categories']) == len(set(item['categories'])), f'第{aid}条治法分类重复'
+    assert set(item['categories']) <= set(therapies), f'第{aid}条存在未知治法'
+assert article_therapies['1']['primary'] == 'none', '总纲不得强行套方'
+assert article_therapies['12']['primary'] == 'han' and '调和营卫' in article_therapies['12']['summary']
+assert article_therapies['38']['primary'] == 'han' and 'rule' in article_therapies['38']['categories']
+assert article_therapies['91']['primary'] == 'rule' and '先里后表' in article_therapies['91']['summary']
+assert article_therapies['96']['primary'] == 'he'
+assert article_therapies['398']['primary'] == 'rule'
+print('Therapy study passed: 13 methods, 398 summaries, multi-method filtering and representative rules.')
 
 # --- app/www must be byte-identical to android/assets/www ---
 assets = ['index.html', 'style.css', 'app.js', 'data.js', 'jingluo_data.js',

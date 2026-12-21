@@ -464,6 +464,8 @@
       if (ui.readSec !== 'all') {
         if (ui.readMode === 'type') {
           if (ArticleStudy.typeOf(a.id).primary !== ui.readSec) return false;
+        } else if (ui.readMode === 'therapy') {
+          if (ArticleStudy.therapyOf(a.id).categories.indexOf(ui.readSec) < 0) return false;
         } else if (a.sec !== parseInt(ui.readSec, 10)) return false;
       }
       var stt = S.learn[a.id] || 0;
@@ -483,7 +485,7 @@
       h += '<a class="art" href="#/read/' + a.id + '">' +
         '<span class="no" style="--pc:' + SEC_COLOR[a.sec] + '">' + a.id + '</span>' +
         '<div class="tx"><p>' + esc(a.text) + '</p><div class="meta">' +
-        '<span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' + ArticleStudy.typeBadge(ArticleStudy.typeOf(a.id).primary) +
+        '<span class="small muted">' + esc(SECBY[a.sec].short) + '</span>' + (ui.readMode === 'therapy' ? ArticleStudy.therapyBadge(ArticleStudy.therapyOf(a.id).primary, true) : ArticleStudy.typeBadge(ArticleStudy.typeOf(a.id).primary)) +
         a.fangs.slice(0, 2).map(function (n) { return '<span class="tag ">' + esc(n) + '</span>'; }).join('') +
         '<span class="art-badges">' +
         (S.fav[a.id] ? '<span class="fav" aria-label="已收藏">★</span>' : '') +
@@ -500,13 +502,18 @@
     renderTopbar('原文', { right: '398 条' });
     var h = '';
     h += '<div class="search-box"><span class="ic">⌕</span><input id="read-search" placeholder="搜索条文、方剂、关键词…" value="' + esc(ui.readQ) + '" oninput="App.filterRead(this.value)"><span class="small muted" id="read-clear" onclick="App.clearReadQ()" style="display:' + (ui.readQ ? 'inline' : 'none') + '">清除</span></div>';
-    h += '<div class="read-study-tools"><div class="seg read-mode"><button class="' + (ui.readMode === 'section' ? 'on' : '') + '" onclick="App.setReadMode(\'section\')">六经篇章</button><button class="' + (ui.readMode === 'type' ? 'on' : '') + '" onclick="App.setReadMode(\'type\')">条文类型</button></div><a href="#/read/map">演进脉络 ›</a></div>';
+    h += '<div class="read-study-tools"><div class="seg read-mode"><button class="' + (ui.readMode === 'section' ? 'on' : '') + '" onclick="App.setReadMode(\'section\')">六经篇章</button><button class="' + (ui.readMode === 'type' ? 'on' : '') + '" onclick="App.setReadMode(\'type\')">条文类型</button><button class="' + (ui.readMode === 'therapy' ? 'on' : '') + '" onclick="App.setReadMode(\'therapy\')">治法分类</button></div><a href="#/read/map">演进脉络 ›</a></div>';
     h += '<div class="chips scroll" style="margin-bottom:9px">';
     h += '<button class="chip ' + (ui.readSec === 'all' ? 'on' : '') + '" onclick="App.setReadSec(\'all\')">全部 398</button>';
     if (ui.readMode === 'type') {
       Object.keys(ARTICLE_STUDY.types).forEach(function (key) {
         var n = D.articles.filter(function (a) { return ArticleStudy.typeOf(a.id).primary === key; }).length;
         h += '<button class="chip ' + (ui.readSec === key ? 'on' : '') + '" onclick="App.setReadSec(\'' + key + '\')">' + esc(ARTICLE_STUDY.types[key].name) + ' ' + n + '</button>';
+      });
+    } else if (ui.readMode === 'therapy') {
+      Object.keys(ARTICLE_STUDY.therapies).forEach(function (key) {
+        var n = D.articles.filter(function (a) { return ArticleStudy.therapyOf(a.id).categories.indexOf(key) >= 0; }).length;
+        h += '<button class="chip ' + (ui.readSec === key ? 'on' : '') + '" onclick="App.setReadSec(\'' + key + '\')">' + esc(ARTICLE_STUDY.therapies[key].name) + ' ' + n + '</button>';
       });
     } else {
       D.sections.forEach(function (s) {
@@ -521,6 +528,8 @@
     h += '</div>';
     if (ui.readMode === 'type' && ui.readSec !== 'all' && ARTICLE_STUDY.types[ui.readSec]) {
       h += '<div class="type-guide"><b>' + esc(ARTICLE_STUDY.types[ui.readSec].name) + '</b><p>' + esc(ARTICLE_STUDY.types[ui.readSec].desc) + '</p><span>每条设一个主类型；详情页同时显示本条兼涉的其他类型。</span></div>';
+    } else if (ui.readMode === 'therapy' && ui.readSec !== 'all' && ARTICLE_STUDY.therapies[ui.readSec]) {
+      h += '<div class="type-guide therapy-guide"><b>' + esc(ARTICLE_STUDY.therapies[ui.readSec].name) + '</b><p>' + esc(ARTICLE_STUDY.therapies[ui.readSec].desc) + '</p><span>一条可兼涉多法，筛选按涉及治法计算；详情页标明主治法与学习归纳依据。</span></div>';
     }
     h += '<div id="read-list">' + renderReadList() + '</div>';
     h += '<div class="small muted" id="read-count" style="margin:-2px 2px 8px"></div>';
@@ -554,6 +563,7 @@
     }
     h += '</div>';
 
+    h += ArticleStudy.therapyCard(id);
     h += '<div class="article-swipe-guide" id="swipe-guide"><span>‹ 上一条</span><b id="swipe-guide-text">左右滑动切换条文</b><span>下一条 ›</span></div>';
     h += ArticleStudy.evolutionCard(id);
     var cmpOther = defaultArticleCompareOther(id);
@@ -1137,7 +1147,7 @@
       '<li><b>先看体系</b>　打开「体系 → 六经辨证总览」，把六经提纲、病位病性、主方和传变看一遍。</li>' +
       '<li><b>按 84 天走</b>　回到「修习」完成今日任务：新学几条 → 背诵卡 → 10 题测验。每天 30–45 分钟即可。</li>' +
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
-      '<li><b>按类型与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型；点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。原文列表会记住上次看到的条目、滚动位置和筛选条件：切到其他页面再回来，或重启应用后进入原文页，会自动回到上次阅读的位置继续往下读。</li>' +
+      '<li><b>按类型、治法与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型 / 治法分类；治法按汗、吐、下、和、温、清、消、补及利水、固涩、针灸外治、治禁调护等整理，一条可兼涉多法。详情页显示主治法、兼涉治法和简明总结；总纲、传变或预后条文未给出治法时明确标注，不强行套方。点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。原文列表会记住上次看到的条目、滚动位置和筛选条件：切到其他页面再回来，或重启应用后进入原文页，会自动回到上次阅读的位置继续往下读。</li>' +
       '<li><b>三维条文解读</b>　有方名的条文可依次切换胡希恕、刘渡舟和方药解读；方药页说明选方理由、主要药物与本条症状的对应、方义节选和禁忌。卡片横滑不会触发条文翻页，点药返回仍保留当前页。</li>' +
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
@@ -1149,7 +1159,7 @@
       '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、脉诊、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
       '<div class="card"><div class="card-title">经络模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">经络穴位模块为 v4.0 新增。国标定位据 GB/T 12346-2021《经穴名称与定位》（362 经穴，含印堂）；古籍原文据明·杨继洲《针灸大成》（公版古籍，WikiTCM 整理本转简体）；现代主治关键词参考《Chinese Acupuncture and Moxibustion》1999 经 TARA 整理；三维穴位坐标、经线与简化皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）/ BodyParts3D（CC BY-SA 2.1 Japan）。3D 展示仅为学习示意，存在简化与近似。</p></div>' +
       '<div class="card"><div class="card-title">脉诊模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">脉诊操作要点参照现行 GB/T 40665.4—2021《中医四诊操作规范 第4部分：切诊》作学习性编排；二十八脉与类脉内容结合《脉经》《濒湖脉学》等传统文献整理。条文索引覆盖当前 398 条中 150 条含“脉”原文，按原文语境统一识别单脉与相兼脉，并排除否定句、校注异文与非脉名用字；未直接出现的脉名会明确标注，不以其他条文冒充引用。</p></div>' +
-      '<div class="card"><div class="card-title">条文学习增强与资料口径</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">条文类型与 34 条主题脉络是学习整理，不代替原书篇次。脉络参考刘渡舟《伤寒论十四讲》“条文组织排列的意义”；刘渡舟解读为《伤寒论诠解》公开注解短节选，逐条附来源。方药页优先节选同书方解，药物作用另按应用内本草作学习归纳，并明确区分节选与归纳；药症对应只限本条实际出现的症状，不把全方功效等同于单味药相加。术语注释参考高校医古文讲解、医院名医工作室资料及《注解伤寒论》，异义需结合原注与上下文复核。</p></div>' +
+      '<div class="card"><div class="card-title">条文学习增强与资料口径</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">条文类型、治法分类与 34 条主题脉络是学习整理，不代替原书篇次。治法总结依据本条原文、方剂功效与方证作学习归纳，标明主治法、兼涉治法及依据，不冒充原注；无具体治法者明确标为「辨证 · 未立法」。脉络参考刘渡舟《伤寒论十四讲》“条文组织排列的意义”；刘渡舟解读为《伤寒论诠解》公开注解短节选，逐条附来源。方药页优先节选同书方解，药物作用另按应用内本草作学习归纳，并明确区分节选与归纳；药症对应只限本条实际出现的症状，不把全方功效等同于单味药相加。术语注释参考高校医古文讲解、医院名医工作室资料及《注解伤寒论》，异义需结合原注与上下文复核。</p></div>' +
       '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
       '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。脉诊不得据单一脉名自我诊断、预测疾病或选方；明显不适、胸痛、晕厥、持续心悸或其他急重症表现应及时就医。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
   }
@@ -1916,7 +1926,8 @@
     },
     clearReadQ: function () { ui.readQ = ''; render(); },
     setReadSec: function (v) { ui.readSec = String(v); syncReadFilters(); resetReadPos(); save(); render(); },
-    setReadMode: function (v) { ui.readMode = v === 'type' ? 'type' : 'section'; ui.readSec = 'all'; syncReadFilters(); resetReadPos(); save(); render(); },
+    setReadMode: function (v) { ui.readMode = ['section', 'type', 'therapy'].indexOf(v) >= 0 ? v : 'section'; ui.readSec = 'all'; syncReadFilters(); resetReadPos(); save(); render(); },
+    openTherapy: function (key) { if (!ARTICLE_STUDY.therapies[key]) return; ui.readMode = 'therapy'; ui.readSec = key; ui.readStatus = 'all'; syncReadFilters(); resetReadPos(); save(); },
     setReadStatus: function (v) { ui.readStatus = v; syncReadFilters(); resetReadPos(); save(); render(); },
     setFangGroup: function (v) { ui.fangGroup = v; render(); },
     setHerbCat: function (v) { ui.herbCat = v; render(); },

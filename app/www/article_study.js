@@ -30,6 +30,21 @@
     if (to - from < 5) from = Math.max(0, to - 5);
     return ids.slice(from, to);
   }
+  function therapyOf(id) {
+    return (AS.articleTherapies && AS.articleTherapies[String(id)]) || { primary: 'none', categories: ['none'], summary: '本条未给出具体治法。', basis: '学习归纳' };
+  }
+  function therapyDef(key) { return AS.therapies[key] || AS.therapies.none; }
+  function therapyBadge(key, primary) {
+    var t = therapyDef(key);
+    return '<span class="therapy-badge' + (primary ? ' primary' : '') + '" style="--tc:' + t.color + '">' + esc(t.short) + '</span>';
+  }
+  function therapyCard(id) {
+    var t = therapyOf(id), primary = t.primary, others = t.categories.filter(function (x) { return x !== primary; });
+    var h = '<section class="therapy-card" aria-label="治法总结"><div class="therapy-head"><span class="therapy-seal" style="--tc:' + therapyDef(primary).color + '">治</span><b>治法总结</b><span class="therapy-primary-name">' + esc(therapyDef(primary).name) + '</span><a href="#/read" onclick="App.openTherapy(\'' + primary + '\')">同类条文 ›</a></div>';
+    h += '<div class="therapy-methods">主治法 ' + therapyBadge(primary, true) + (others.length ? '<span>兼涉</span>' + others.map(function (x) { return therapyBadge(x, false); }).join('') : '') + '</div>';
+    h += '<p class="therapy-summary">' + esc(t.summary) + '</p><div class="therapy-basis">' + esc(t.basis) + ' · 非原注引文</div></section>';
+    return h;
+  }
   function evolutionCard(id) {
     var c = primaryChain(id); if (!c) return '';
     var at = c.ids.indexOf(id), prev = at > 0 ? c.ids[at - 1] : 0, next = at >= 0 && at < c.ids.length - 1 ? c.ids[at + 1] : 0;
@@ -193,6 +208,7 @@
   }
   window.ArticleStudy = {
     typeOf: typeOf, typeDef: typeDef, typeBadge: typeBadge, evolutionCard: evolutionCard,
+    therapyOf: therapyOf, therapyDef: therapyDef, therapyBadge: therapyBadge, therapyCard: therapyCard,
     annotatedText: annotatedText, termCount: termCount, openTerm: openTerm, closeTerm: closeTerm,
     commentaryCard: commentaryCard, afterRender: afterRender, mapOverview: mapOverview, mapDetail: mapDetail,
     slide: slide, primaryChain: primaryChain, transition: transition

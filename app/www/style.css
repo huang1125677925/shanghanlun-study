@@ -916,3 +916,13 @@ details.wk .wb .cl{display:inline-block;margin:2px 5px 2px 0;padding:1px 9px;bor
 .fm-source{display:block;font-size:8.5px;line-height:1.65;color:var(--green);margin-top:7px}.fm-no-note{font-size:9px;line-height:1.7;color:var(--muted);padding:8px 9px;background:#f7f3e9;border-radius:8px;margin-top:8px}.fm-caution{display:flex;flex-direction:column;gap:3px;margin-top:9px;padding:8px 10px;border-radius:9px;background:#faece6;border-left:3px solid #a74838}.fm-caution b{font-size:10px;color:#983c2d}.fm-caution span{font-family:var(--serif);font-size:10.5px;line-height:1.7;color:#783a2d}
 .fm-disclaimer{font-size:8.5px;line-height:1.7;color:var(--muted);padding-top:8px;border-top:1px dashed var(--line2)}
 @media(max-width:380px){.fm-formula-head{align-items:flex-start}.fm-formula-head a,.fm-formula-head b{font-size:16px}.fm-role-top{flex-direction:column;gap:3px}.fm-role-top>small{text-align:left;max-width:none}.fm-why p{font-size:11px}}
+
+/* v5.6 · 治法分类与条文治法总结 */
+.therapy-card{margin:10px 0 0;padding:11px 12px 9px;border-radius:13px;background:linear-gradient(135deg,#faf4e7,#f4eddd);border:1px solid #ddcdb0;border-left:3px solid #9a6b33}
+.therapy-head{display:flex;align-items:center;gap:7px;min-width:0}.therapy-head>b{font-family:var(--serif);font-size:14px;color:var(--ink);white-space:nowrap}.therapy-head>a{margin-left:auto;font-size:9.5px;color:var(--red);white-space:nowrap}
+.therapy-seal{display:inline-flex;align-items:center;justify-content:center;width:23px;height:23px;border-radius:50%;background:var(--tc);color:#fff8e9;font-family:var(--serif);font-size:12px;font-weight:700;flex:none}.therapy-primary-name{font-size:9px;color:var(--muted);white-space:nowrap}
+.therapy-methods{display:flex;align-items:center;flex-wrap:wrap;gap:5px;margin-top:8px;font-size:9px;color:var(--muted)}
+.therapy-badge{display:inline-block;padding:2px 7px;border-radius:99px;background:#fffaf0;border:1px solid var(--tc);color:var(--tc);font-size:9px;line-height:1.5}.therapy-badge.primary{font-weight:700;background:var(--tc);color:#fffaf0}
+.therapy-summary{font-size:12px;line-height:1.8;color:var(--ink2);margin:7px 0 5px}.therapy-basis{font-size:8.5px;line-height:1.55;color:var(--muted);padding-top:5px;border-top:1px dashed #d8c9ae}
+.read-mode button{white-space:nowrap;padding-left:8px;padding-right:8px}.therapy-guide{border-left-color:#697c4b;background:#f1efdf}
+@media(max-width:380px){.therapy-primary-name{display:none}.therapy-head>a{font-size:9px}.therapy-card{padding:10px}.therapy-summary{font-size:11.5px}.read-mode button{font-size:10px;padding-left:5px;padding-right:5px}.read-study-tools>a{font-size:10px;white-space:nowrap}}
