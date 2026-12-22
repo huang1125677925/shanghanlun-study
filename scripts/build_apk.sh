@@ -28,16 +28,19 @@ python3 build/build_jingluo_model.py
 python3 build/build_pulse.py
 python3 build/build_article_study.py
 python3 build/build_widget_data.py
+python3 build/build_mindmap.py
 if command -v node >/dev/null 2>&1; then
   node --check app/www/app.js
   node --check app/www/article_study.js
   node --check app/www/jingluo_ui.js
   node --check app/www/pulse_ui.js
+  node --check app/www/mindmap_data.js
+  node --check app/www/mindmap_ui.js
 fi
 cp app/www/index.html app/www/style.css app/www/app.js app/www/data.js \
    app/www/jingluo_data.js app/www/jingluo_model.js app/www/jingluo_ui.js \
    app/www/three.min.js app/www/GLTFLoader.js app/www/pulse_data.js app/www/pulse_ui.js \
-   app/www/article_study_data.js app/www/article_study.js android/assets/www/
+   app/www/article_study_data.js app/www/article_study.js app/www/mindmap_data.js app/www/mindmap_ui.js android/assets/www/
 python3 scripts/validate_data.py
 
 rm -rf "$WORK"

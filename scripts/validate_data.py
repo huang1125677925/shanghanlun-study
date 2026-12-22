@@ -249,3 +249,26 @@ for pid, ids in {'duan': [211], 'dong': [134], 'jie': [177, 178], 'dai': [177, 1
 for f in ('pulse_data.js', 'pulse_ui.js'):
     assert (WWW / f).is_file(), f"脉诊资源缺失: {f}"
 print('Pulse dataset passed: 28 pulses, 6 methods, 10 comparisons, 12 compounds, 150 articles, 138 named mappings.')
+
+# --- 六经方证思维导图 mindmap_data.js ---
+mm_path = WWW / 'mindmap_data.js'
+MM = load_js_object(mm_path, r'window\.MINDMAP_DATA')
+assert len(MM['branches']) == 8
+assert MM['stats']['covered'] >= 365
+mm_ids = set()
+mm_fnames = {f['name'] for f in data['formulas']}
+def _mm_walk(n):
+    assert n['id'] not in mm_ids, f'duplicate mindmap id {n["id"]}'
+    mm_ids.add(n['id'])
+    for aid in (n.get('arts') or []) + (n.get('ref') or []):
+        assert 1 <= aid <= 398, aid
+    for fn in n.get('fangs') or []:
+        assert fn in mm_fnames, f'unknown formula {fn}'
+    for c in n.get('children') or []:
+        _mm_walk(c)
+for _b in MM['branches']:
+    _mm_walk(_b)
+assert MM['stats']['nodes'] == len(mm_ids) and len(mm_ids) >= 250
+for f in ('mindmap_data.js', 'mindmap_ui.js', 'style.css', 'app.js', 'index.html'):
+    assert (WWW / f).read_bytes() == (ANDROID / f).read_bytes(), f'{f} 未同步到 android/assets/www'
+print(f"Mindmap dataset passed: {MM['stats']['nodes']} nodes, {MM['stats']['covered']}/398 primary+ref coverage, 8 top branches.")

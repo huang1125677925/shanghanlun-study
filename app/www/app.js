@@ -510,6 +510,7 @@
     var h = '';
     h += '<div class="search-box"><span class="ic">⌕</span><input id="read-search" placeholder="搜索条文、方剂、关键词…" value="' + esc(ui.readQ) + '" oninput="App.filterRead(this.value)"><span class="small muted" id="read-clear" onclick="App.clearReadQ()" style="display:' + (ui.readQ ? 'inline' : 'none') + '">清除</span></div>';
     h += '<div class="read-study-tools"><div class="seg read-mode"><button class="' + (ui.readMode === 'section' ? 'on' : '') + '" onclick="App.setReadMode(\'section\')">六经篇章</button><button class="' + (ui.readMode === 'type' ? 'on' : '') + '" onclick="App.setReadMode(\'type\')">条文类型</button><button class="' + (ui.readMode === 'therapy' ? 'on' : '') + '" onclick="App.setReadMode(\'therapy\')">治法分类</button></div><a href="#/read/map">演进脉络 ›</a></div>';
+    h += '<a class="mm-entry-card" href="#/read/mindmap"><span class="mm-entry-seal">图</span><span class="grow"><b>思维导图分类整理</b><small>从六经到方药条文 · 下钻与全貌</small></span><em>进入 ›</em></a>';
     h += '<div class="chips scroll" style="margin-bottom:9px">';
     h += '<button class="chip ' + (ui.readSec === 'all' ? 'on' : '') + '" onclick="App.setReadSec(\'all\')">全部 398</button>';
     if (ui.readMode === 'type') {
@@ -573,6 +574,7 @@
     h += ArticleStudy.therapyCard(id);
     h += '<div class="article-swipe-guide" id="swipe-guide"><span>‹ 上一条</span><b id="swipe-guide-text">左右滑动切换条文</b><span>下一条 ›</span></div>';
     h += ArticleStudy.evolutionCard(id);
+    h += '<a class="mm-locate-link" href="#/read/mindmap?aid=' + id + '"><span class="mm-loc-ic">图</span><span class="grow"><b>在思维导图中查看本条位置</b><small>按六经方证层级定位，查看所属本证 / 变证与方药</small></span><em>›</em></a>';
     var cmpOther = defaultArticleCompareOther(id);
     h += '<a class="fc-detail-launch ac-detail-launch" href="' + articleCompareUrl(id, cmpOther) + '"><span>⇄</span><span class="grow"><b>与其他条文对比</b><small>默认对读第 ' + cmpOther + ' 条，也可任选 398 条中任意一条</small></span><em>开始 ›</em></a>';
     h += ArticleStudy.commentaryCard(id, huCard(id));
@@ -602,6 +604,10 @@
     }
     renderTopbar('条文脉络', { back: '#/read', right: '34 条主题链' });
     return ArticleStudy.mapOverview();
+  }
+  function viewMindmap(qs) {
+    if (window.MindMapUI) return MindMapUI.view(['read', 'mindmap'], qs || {}).html;
+    return '<div class="empty"><b>思维导图模块未加载</b><a href="#/read">返回原文</a></div>';
   }
 
   /* ---------- article comparison (v5.1) ---------- */
@@ -1818,7 +1824,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.4.1 · 方药与药症对应解读版<br>修复条文页切换学习状态或收藏后，解读卡跳回第一页且无法触摸滑动的问题；现就地重绘后会保留当前解读页签、圆点、按钮与滚动位置，并重新绑定轮播、术语弹注和方义展开事件。<br>条文解读升级为三维滑动卡：胡希恕、刘渡舟、方药解读。220 条有方原文、260 个条文—方剂关系可查看选方理由、主要药物、药症对应、方义节选与本条禁忌；方药页优先采用刘渡舟《伤寒论诠解》公开方解，药物作用明确区分名家方解归纳与应用内本草提要。卡片高度随当前页调整，点方或点药返回保留当前解读页；原总开关同步控制三个维度。<br>保留 7 类条文分类、34 条主题脉络、77 个重点词注释、398 条双名家解读、113 方、150 味药、3D 经络穴位与脉诊模块。药症对应仅供经典学习，不把全方功效理解为单味药功效简单相加，不据此自行选方用药。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.9.0 · 六经方证思维导图版<br>原文模块新增「思维导图分类整理」：依手写方证导图骨架并结合规划教材与高校教学大纲校补，按「六经大类 → 纲要/本证/变证/类证 → 证型 → 方药 → 条文」整理 281 个节点，主干核心条文覆盖 365/398 条，另附未直接列入主干的条文速查，398 条全覆盖。<br>支持树状逐级下钻与横向脑图双视图、证型/方名/条号/原文词搜索、点条号内联读原文并标记学习状态、方名直达 113 方详情、条文详情反向定位导图位置；多处互见条文可挑选归属分支。导图展开偏好单独保存，学习状态继续共用本机 <code>shl_state_v2</code>。<br>保留桌面三尺寸随机条文小组件、智能记忆背诵与智能测验、13 类治法分类与总结、三维名家与方药解读、7 类条文类型与 34 条演进脉络。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1858,6 +1864,7 @@
     else if (root === 'read') {
       if (parts[1] === 'compare') { html = viewArticleCompare(qs); }
       else if (parts[1] === 'map') { html = viewArticleMap(parts[2], qs); }
+      else if (parts[1] === 'mindmap') { html = viewMindmap(qs); }
       else if (parts[1]) { html = viewArticle(parseInt(parts[1], 10)); }
       else { html = viewRead(); }
     }
@@ -1914,7 +1921,7 @@
     var viewEl = document.getElementById('view');
     if (window.ArticleStudy) ArticleStudy.closeTerm();
     viewEl.innerHTML = html;
-    var articleId = root === 'read' && parts[1] && parts[1] !== 'compare' && parts[1] !== 'map' ? parseInt(parts[1], 10) : 0;
+    var articleId = root === 'read' && parts[1] && parts[1] !== 'compare' && parts[1] !== 'map' && parts[1] !== 'mindmap' ? parseInt(parts[1], 10) : 0;
     var direction = articleId && currentArticleId && articleId !== currentArticleId ? (articleId > currentArticleId ? 'swipe-next' : 'swipe-prev') : '';
     viewEl.classList.remove('swipe-next', 'swipe-prev');
     if (direction) {
@@ -1923,6 +1930,7 @@
     }
     currentArticleId = articleId;
     if (articleId) { bindArticleSwipe(articleId); ArticleStudy.afterRender(); }
+    if (root === 'read' && parts[1] === 'mindmap' && window.MindMapUI) MindMapUI.afterRender(parts, qs);
     setActiveTab(tab);
     if (tab === 'read' && !parts[1]) {
       var rc = document.getElementById('read-count');
@@ -1961,6 +1969,7 @@
     var y = window.scrollY;
     var raw = location.hash.replace(/^#\/?/, '');
     var parts = raw.split('?')[0].split('/').filter(function (x) { return x !== ''; });
+    if (parts[0] === 'read' && parts[1] === 'mindmap' && window.MindMapUI) { MindMapUI.rerender(); return; }
     if (parts[0] === 'pulse' && window.Pulse) { Pulse.rerender(); return; }
     if (parts[0] === 'meridian' && window.Jingluo && Jingluo.rerenderInPlace) {
       Jingluo.rerenderInPlace();
@@ -2119,6 +2128,16 @@
         var t = todayStr();
         if (S.learnAt[id] !== t) { S.learnAt[id] = t; record().learn = (record().learn || 0) + 1; }
       }
+      save();
+      rerenderInPlace();
+    },
+    setLearnBatch: function (ids, v) {
+      var t = todayStr(), added = 0;
+      ids.forEach(function (id) {
+        S.learn[id] = v;
+        if (v > 0 && S.learnAt[id] !== t) { S.learnAt[id] = t; added++; }
+      });
+      if (added) record().learn = (record().learn || 0) + added;
       save();
       rerenderInPlace();
     },
