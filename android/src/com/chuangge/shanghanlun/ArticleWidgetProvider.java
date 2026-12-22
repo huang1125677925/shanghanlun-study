@@ -21,7 +21,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Random;
 
-/** Offline, resizable random Shang Han Lun article widget. */
+/** Offline, resizable random Shang Han Lun article widget (medium / default). */
 public class ArticleWidgetProvider extends AppWidgetProvider {
     public static final String EXTRA_ARTICLE_ID = "com.chuangge.shanghanlun.extra.ARTICLE_ID";
     private static final String ACTION_NEXT = "com.chuangge.shanghanlun.action.WIDGET_NEXT";
@@ -29,6 +29,17 @@ public class ArticleWidgetProvider extends AppWidgetProvider {
     private static final String KEY_PREFIX = "article_";
     private static final Random RANDOM = new Random();
     private static List<Article> cache;
+
+    protected int layoutResource() {
+        return R.layout.widget_article;
+    }
+
+    protected int bodyMaxLines(int heightDp) {
+        if (heightDp >= 300) return 14;
+        if (heightDp >= 210) return 10;
+        if (heightDp >= 155) return 7;
+        return 5;
+    }
 
     @Override
     public void onUpdate(Context context, AppWidgetManager manager, int[] ids) {
@@ -44,7 +55,7 @@ public class ArticleWidgetProvider extends AppWidgetProvider {
         if (id != AppWidgetManager.INVALID_APPWIDGET_ID) {
             updateWidget(context, manager, id, true);
         } else {
-            int[] ids = manager.getAppWidgetIds(new ComponentName(context, ArticleWidgetProvider.class));
+            int[] ids = manager.getAppWidgetIds(new ComponentName(context, getClass()));
             for (int widgetId : ids) updateWidget(context, manager, widgetId, true);
         }
     }
@@ -61,7 +72,7 @@ public class ArticleWidgetProvider extends AppWidgetProvider {
         editor.apply();
     }
 
-    private static void updateWidget(Context context, AppWidgetManager manager, int widgetId, boolean random) {
+    private void updateWidget(Context context, AppWidgetManager manager, int widgetId, boolean random) {
         List<Article> articles = loadArticles(context);
         SharedPreferences prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         String key = KEY_PREFIX + widgetId;
@@ -69,7 +80,7 @@ public class ArticleWidgetProvider extends AppWidgetProvider {
         Article article = random ? pick(articles, previousId) : find(articles, previousId);
         prefs.edit().putInt(key, article.id).apply();
 
-        RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_article);
+        RemoteViews views = new RemoteViews(context.getPackageName(), layoutResource());
         views.setTextViewText(R.id.widget_article_title, "第 " + article.id + " 条");
         views.setTextViewText(R.id.widget_section, article.section);
         views.setTextViewText(R.id.widget_article_text, article.text);
@@ -79,8 +90,7 @@ public class ArticleWidgetProvider extends AppWidgetProvider {
 
         Bundle options = manager.getAppWidgetOptions(widgetId);
         int height = options == null ? 0 : options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 0);
-        int lines = height >= 210 ? 10 : (height >= 155 ? 7 : 5);
-        views.setInt(R.id.widget_article_text, "setMaxLines", lines);
+        views.setInt(R.id.widget_article_text, "setMaxLines", bodyMaxLines(height));
 
         Intent open = new Intent(context, MainActivity.class);
         open.setAction(Intent.ACTION_VIEW);
@@ -93,7 +103,7 @@ public class ArticleWidgetProvider extends AppWidgetProvider {
         views.setOnClickPendingIntent(R.id.widget_article_text, openPending);
         views.setOnClickPendingIntent(R.id.widget_article_title, openPending);
 
-        Intent next = new Intent(context, ArticleWidgetProvider.class);
+        Intent next = new Intent(context, getClass());
         next.setAction(ACTION_NEXT);
         next.setData(Uri.parse("shanghanlun://widget/next/" + widgetId));
         next.putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId);

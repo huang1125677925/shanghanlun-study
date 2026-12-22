@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">伤寒论修习</string>
-    <string name="widget_description">随机显示《伤寒论》条文，点击读全文，也可以随时换一条。</string>
+    <string name="widget_name_small">随机条文 · 小卡</string>
+    <string name="widget_name">随机条文 · 中卡</string>
+    <string name="widget_name_large">随机条文 · 大卡</string>
+    <string name="widget_description_small">3×1 精简小卡，随机显示条号、篇名和原文节选，可换一条或点击读全文。</string>
+    <string name="widget_description">4×2 标准卡，随机显示完整条文、篇名和关联方剂，可换一条或点击读全文。</string>
+    <string name="widget_description_large">4×4 大卡，显示更多原文，适合长条文阅读；可继续拉高显示更多内容。</string>
 </resources>

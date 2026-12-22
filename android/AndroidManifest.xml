@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.chuangge.shanghanlun"
-    android:versionCode="19"
-    android:versionName="5.8.0">
+    android:versionCode="20"
+    android:versionName="5.8.1">
 
     <uses-sdk android:minSdkVersion="23" android:targetSdkVersion="34" />
 
@@ -24,15 +24,37 @@
             </intent-filter>
         </activity>
         <receiver
+            android:name=".ArticleWidgetSmallProvider"
+            android:exported="false"
+            android:label="@string/widget_name_small">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_article_small_info" />
+        </receiver>
+        <receiver
             android:name=".ArticleWidgetProvider"
             android:exported="false"
-            android:label="伤寒论随机条文">
+            android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
                 android:resource="@xml/widget_article_info" />
+        </receiver>
+        <receiver
+            android:name=".ArticleWidgetLargeProvider"
+            android:exported="false"
+            android:label="@string/widget_name_large">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_article_large_info" />
         </receiver>
     </application>
 </manifest>
