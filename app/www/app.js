@@ -1824,7 +1824,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.9.0 · 六经方证思维导图版<br>原文模块新增「思维导图分类整理」：依手写方证导图骨架并结合规划教材与高校教学大纲校补，按「六经大类 → 纲要/本证/变证/类证 → 证型 → 方药 → 条文」整理 281 个节点，主干核心条文覆盖 365/398 条，另附未直接列入主干的条文速查，398 条全覆盖。<br>支持树状逐级下钻与横向脑图双视图、证型/方名/条号/原文词搜索、点条号内联读原文并标记学习状态、方名直达 113 方详情、条文详情反向定位导图位置；多处互见条文可挑选归属分支。导图展开偏好单独保存，学习状态继续共用本机 <code>shl_state_v2</code>。<br>保留桌面三尺寸随机条文小组件、智能记忆背诵与智能测验、13 类治法分类与总结、三维名家与方药解读、7 类条文类型与 34 条演进脉络。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.10.0 · 导图条例展开与全屏手势版<br>思维导图横向脑图新增：每个方证节点右侧「+」可直接展开全部相关条文（本证核心条文 + 互参 + 同方在全书的其余条文，如小柴胡汤证 9 + 11 = 20 条），条文节点显示条号与原文摘要，点击在下方查看全文、切换学习状态或跳原文详情。<br>导图新增全屏模式：点「全屏」隐藏顶栏与底栏，画布铺满整屏，适合手机竖屏完整浏览与专心读方证；点「退出全屏」恢复。画布支持单指拖动平移（带惯性滑动）、双指捏合缩放，轻触节点仍按点击选中，不再误触。<br>树状导图同方条文区同步增加「同方其他条文」与一键展开；保留 v5.9 六经方证思维导图 281 节点、v5.8 桌面三尺寸随机条文小组件、v5.7 记忆背诵与智能测验、v5.6 治法分类。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 

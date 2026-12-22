@@ -31,9 +31,9 @@
   var LS_KEY = 'shl_mm_ui_v1';
   var st = {
     view: 'tree', detail: 1, activeCat: 'all', q: '',
-    open: {}, openAids: {}, leafFull: {},
-    graphOpen: {}, graphSel: '', graphLevel: 2, graphZoom: 1,
-    flashId: '', flashAid: 0, locChoices: null
+    open: {}, openAids: {}, leafFull: {}, extras: {},
+    graphOpen: {}, graphSel: '', graphSelParent: '', graphLevel: 2, graphZoom: 1,
+    flashId: '', flashAid: 0, locChoices: null, fs: false, fsHideDetail: false
   };
   try {
     var saved = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
@@ -41,21 +41,23 @@
       if (saved.view === 'tree' || saved.view === 'graph') st.view = saved.view;
       if (typeof saved.detail === 'number') st.detail = saved.detail;
       if (saved.activeCat) st.activeCat = saved.activeCat;
-      ['open', 'openAids', 'leafFull', 'graphOpen'].forEach(function (k) { if (saved[k] && typeof saved[k] === 'object') st[k] = saved[k]; });
+      ['open', 'openAids', 'leafFull', 'graphOpen', 'extras'].forEach(function (k) { if (saved[k] && typeof saved[k] === 'object') st[k] = saved[k]; });
       if (typeof saved.graphLevel === 'number') st.graphLevel = saved.graphLevel;
       if (typeof saved.graphZoom === 'number') st.graphZoom = saved.graphZoom;
       if (saved.graphSel) st.graphSel = saved.graphSel;
+      if (saved.graphSelParent) st.graphSelParent = saved.graphSelParent;
     } else {
       resetSkeleton(true);
     }
   } catch (e) { resetSkeleton(true); }
+  if (!st.extras) st.extras = {};
 
   function savePrefs() {
     try {
       localStorage.setItem(LS_KEY, JSON.stringify({
         view: st.view, detail: st.detail, activeCat: st.activeCat,
-        open: st.open, openAids: st.openAids, leafFull: st.leafFull,
-        graphOpen: st.graphOpen, graphLevel: st.graphLevel, graphZoom: st.graphZoom, graphSel: st.graphSel
+        open: st.open, openAids: st.openAids, leafFull: st.leafFull, extras: st.extras,
+        graphOpen: st.graphOpen, graphLevel: st.graphLevel, graphZoom: st.graphZoom, graphSel: st.graphSel, graphSelParent: st.graphSelParent
       }));
     } catch (e) { }
   }
@@ -85,6 +87,27 @@
       if (v === 2) m++; else if (v === 1) l++;
     }
     return { total: arr.length, mastered: m, learning: l };
+  }
+
+  /* 一个证型节点的全部相关条文：本证核心 → 互参/备考 → 同方在全书出现的其他条文 */
+  function relatedInfo(n) {
+    var core = (n && n.arts) ? n.arts.slice() : [];
+    var refs = ((n && n.ref) ? n.ref : []).filter(function (a) { return core.indexOf(a) < 0 && ART[a]; });
+    var seen = {}, extra = [];
+    core.concat(refs).forEach(function (a) { seen[a] = 1; });
+    ((n && n.fangs) || []).forEach(function (fn) {
+      var f = FBY[fn];
+      if (!f || !f.arts) return;
+      f.arts.forEach(function (a) { if (!seen[a] && ART[a]) { seen[a] = 1; extra.push(a); } });
+    });
+    extra.sort(function (a, b) { return a - b; });
+    return { core: core, ref: refs, extra: extra, all: core.concat(refs, extra) };
+  }
+
+  function artTagOf(ri, aid) {
+    if (ri.core.indexOf(aid) >= 0) return 'core';
+    if (ri.ref.indexOf(aid) >= 0) return 'ref';
+    return 'extra';
   }
 
   function progressHtml(ids) {
@@ -132,9 +155,10 @@
     return '<button type="button" class="mm-ac s' + lv + (on ? ' on' : '') + (isFlash ? ' flash' : '') + '" data-mm="aid" data-nid="' + esc(nid) + '" data-aid="' + aid + '" aria-label="第' + aid + '条">' + aid + '</button>';
   }
 
-  function inlineArt(aid, nid) {
+  function inlineArt(aid, nid, opts) {
     var a = ART[aid];
     if (!a) return '';
+    opts = opts || {};
     var stt = S().learn[aid] || 0;
     var secShort = (D.sections[a.sec] || {}).short || '';
     var h = '<div class="mm-icard' + (st.flashAid === aid ? ' flash' : '') + '" id="mm-ic-' + nid + '-' + aid + '">' +
@@ -146,7 +170,7 @@
       '<p class="mm-ic-text">' + esc(a.text) + '</p>' +
       '<div class="mm-ic-learn">' + [0, 1, 2].map(function (v) {
         return '<button type="button" class="' + (stt === v ? 'on v' + v : '') + '" data-mm="learn" data-aid="' + aid + '" data-v="' + v + '">' + ['未学', '在学', '已掌握'][v] + '</button>';
-      }).join('') + '<button type="button" class="mm-ic-close" data-mm="closeaid" data-nid="' + esc(nid) + '" data-aid="' + aid + '">收起</button></div></div>';
+      }).join('') + (opts.noClose ? '' : '<button type="button" class="mm-ic-close" data-mm="closeaid" data-nid="' + esc(nid) + '" data-aid="' + aid + '">收起</button>') + '</div></div>';
     return h;
   }
 
@@ -159,7 +183,8 @@
     }
     if (n.tip && (st.detail || !n.fangs)) h += '<div class="mm-tip"><b>要点</b>' + esc(n.tip) + '</div>';
 
-    var arts = n.arts || [], refs = n.ref || [];
+    var ri = relatedInfo(n);
+    var arts = ri.core, refs = ri.ref, extras = ri.extra;
     if (arts.length) {
       h += '<div class="mm-sec-line"><span class="mm-sec-title">核心条文 <b>' + arts.length + '</b></span><span class="mm-sec-btns">' +
         '<button type="button" data-mm="full" data-nid="' + esc(n.id) + '">' + (st.leafFull[n.id] ? '收起原文' : '原文全展') + '</button>' +
@@ -170,10 +195,17 @@
     if (refs.length) {
       h += '<div class="mm-ref-line">互参 / 备考（同方异篇或拓展条文）</div><div class="mm-achips ref">' + refs.map(function (id) { return aidChip(n.id, id); }).join('') + '</div>';
     }
+    if (extras.length) {
+      var allExOn = extras.every(function (id) { return !!st.openAids[n.id + ':' + id]; });
+      h += '<div class="mm-sec-line mm-ex-line"><span class="mm-sec-title">同方其他条文 <b>' + extras.length + '</b><small>「' + esc((n.fangs || []).join('、')) + '」全书共 ' + ri.all.length + ' 条</small></span><span class="mm-sec-btns">' +
+        '<button type="button" data-mm="extras" data-nid="' + esc(n.id) + '">' + (allExOn ? '收起同方条文' : '展开同方条文') + '</button></span></div>';
+      h += '<div class="mm-achips extra">' + extras.map(function (id) { return aidChip(n.id, id); }).join('') + '</div>';
+    }
     var openIds = [];
     arts.concat(refs).forEach(function (id) {
       if (st.leafFull[n.id] || st.openAids[n.id + ':' + id]) openIds.push(id);
     });
+    extras.forEach(function (id) { if (st.openAids[n.id + ':' + id]) openIds.push(id); });
     if (openIds.length) h += '<div class="mm-icards">' + openIds.map(function (id) { return inlineArt(id, n.id); }).join('') + '</div>';
     return h;
   }
@@ -265,31 +297,55 @@
   }
   function isGraphNodeOpen(n, depth) {
     if (n.id === '__root') return true;
+    if (n.jump) return false;
+    if (!n.children || !n.children.length) return !!st.graphOpen[n.id];
     if (n.id in st.graphOpen) return st.graphOpen[n.id];
     return depth < st.graphLevel;
   }
+  function graphExpandable(n) {
+    if (n.id === '__root' || n.jump) return false;
+    if (n.children && n.children.length) return true;
+    return relatedInfo(n).all.length > 0;
+  }
+  /* 横向脑图中一个节点展开后的子节点：普通分支取 children；方证叶子取「本证核心 + 互参 + 同方其他」全部条文 */
+  function graphKids(n, depth) {
+    if (n.k === 'art' || n.jump) return [];
+    var real = n.children || [];
+    if (real.length) return isGraphNodeOpen(n, depth) ? real : [];
+    if (!graphExpandable(n) || !isGraphNodeOpen(n, depth)) return [];
+    var ri = relatedInfo(n), base = crumb(n);
+    return ri.all.map(function (aid) {
+      return {
+        id: 'art:' + n.id + ':' + aid, t: '第 ' + aid + ' 条', k: 'art', aid: aid, artFor: n.id,
+        artTag: artTagOf(ri, aid), _crumb: base + ' › 第 ' + aid + ' 条'
+      };
+    });
+  }
+
   function buildGraph() {
     var root = graphVisibleRoot();
     var pos = {}, depths = [], colW = {}, cursor = 22, rootY = 0;
-    var nodeH = function (d) { return d === 0 ? 46 : d === 1 ? 42 : 34; };
+    var nodeH = function (d, n) { return n && n.k === 'art' ? 44 : d === 0 ? 46 : d === 1 ? 42 : 34; };
 
     function layout(n, depth) {
       depths[depth] = depths[depth] || [];
       depths[depth].push(n);
-      var w = depth === 0 ? 92 : depth === 1 ? 128 : 150;
-      if (depth >= 2) w = Math.max(124, Math.min(202, n.t.length * 12 + 54));
+      var w = depth === 0 ? 92 : depth === 1 ? 128 : n.k === 'art' ? 204 : Math.max(124, Math.min(202, n.t.length * 12 + 54));
       colW[depth] = Math.max(colW[depth] || 0, w);
-      var kids = (isGraphNodeOpen(n, depth) && !n.jump ? (n.children || []) : []);
+      var kids = graphKids(n, depth);
       var y;
       if (!kids.length) {
-        y = cursor + nodeH(depth) / 2;
-        cursor += nodeH(depth) + 10;
+        y = cursor + nodeH(depth, n) / 2;
+        cursor += nodeH(depth, n) + 10;
       } else {
         var ys = kids.map(function (c) { return layout(c, depth + 1); });
         y = (ys[0] + ys[ys.length - 1]) / 2;
       }
       if (depth === 0) rootY = y;
-      pos[n.id] = { x: 0, y: y, w: w, depth: depth, hasKids: !!(n.children && n.children.length && !n.jump), node: n };
+      pos[n.id] = {
+        x: 0, y: y, w: w, depth: depth, node: n,
+        expandable: graphExpandable(n), open: isGraphNodeOpen(n, depth) || (depth === 0), hasArtKids: !!(n.k !== 'art' && (!n.children || !n.children.length) && n.k !== undefined)
+      };
       return y;
     }
     layout(root, 0);
@@ -297,7 +353,7 @@
     var colX = {}, cx = 20;
     for (var d = 0; d <= depths.length - 1; d++) {
       colX[d] = cx;
-      cx += (colW[d] || 150) + 38;
+      cx += (colW[d] || 150) + 40;
     }
     var W = cx + 18, H = Math.max(cursor + 12, 220);
 
@@ -309,40 +365,65 @@
 
     var edges = '', boxes = '';
     Object.keys(pos).forEach(function (id) {
-      var p = pos[id], n = p.node, x = colX[p.depth], w = colW[p.depth], h = nodeH(p.depth);
+      var p = pos[id], n = p.node, x = colX[p.depth], w = colW[p.depth], h = nodeH(p.depth, n);
       p.x = x; p.w = w;
-      var col = colorOf(n);
-      var kids = (isGraphNodeOpen(n, p.depth) && !n.jump ? (n.children || []) : []);
+      var col = n.k === 'art' ? '#9c2f24' : colorOf(n);
+      var kids = graphKids(n, p.depth);
       kids.forEach(function (c) {
         var cp = pos[c.id];
         if (!cp) return;
-        var x1 = x + w, y1 = p.y, x2 = colX[cp.depth], mx = (x1 + x2) / 2;
+        var x1 = x + w, y1 = p.y, x2 = colX[cp.depth];
         edges += '<path d="M ' + x1 + ' ' + y1 + ' C ' + (x1 + 26) + ' ' + y1 + ', ' + (x2 - 26) + ' ' + cp.y + ', ' + x2 + ' ' + cp.y + '" fill="none" stroke="' + col + '" stroke-opacity=".42" stroke-width="1.4"/>';
       });
+
+      var selected = st.graphSel === n.id;
+      if (n.k === 'art') {
+        var aid = n.aid, lv = S().learn[aid] || 0, a = ART[aid];
+        var fillA = lv === 2 ? '#eff6f0' : lv === 1 ? '#eef4fa' : '#fffdf7';
+        var strokeA = selected ? '#9c2f24' : (lv === 2 ? '#3f6b57' : lv === 1 ? '#4d769c' : '#b9ac95');
+        var tagTxt = n.artTag === 'core' ? '本证' : n.artTag === 'ref' ? '互参' : '同方';
+        var tagCol = n.artTag === 'core' ? '#9c2f24' : n.artTag === 'ref' ? '#8a6428' : '#3f6b57';
+        var snip = a ? a.text.replace(/\s+/g, '') : '';
+        var maxS = Math.max(4, Math.floor((w - 20) / 9.8));
+        if (snip.length > maxS) snip = snip.slice(0, maxS - 1) + '…';
+        var numW = 23 + String(aid).length * 6.6;
+        boxes += '<g data-gnode="' + esc(n.id) + '" data-gpar="' + esc(n.artFor) + '" data-aid="' + aid + '" style="cursor:pointer"><title>' + esc((n._crumb || '') + '\n' + (a ? a.text : '')) + '</title>' +
+          '<rect x="' + x + '" y="' + (p.y - h / 2) + '" width="' + w + '" height="' + h + '" rx="9" fill="' + fillA + '" stroke="' + strokeA + '" stroke-width="' + (selected ? 2.4 : 1.3) + '"/>' +
+          '<text x="' + (x + 10) + '" y="' + (p.y - 4) + '" font-size="11.5" font-weight="700" fill="#2b2620">第 ' + aid + ' 条</text>' +
+          '<text x="' + (x + 10 + numW + 8) + '" y="' + (p.y - 4) + '" font-size="9" font-weight="700" fill="' + tagCol + '">' + tagTxt + '</text>' +
+          '<text x="' + (x + 10) + '" y="' + (p.y + 13) + '" font-size="9.5" fill="#6f6353">' + esc(snip) + '</text>' +
+          '</g>';
+        return;
+      }
 
       var fill = '#fffdf7', stroke = col, textFill = '#2b2620', fs = 12, fw = '500';
       if (p.depth === 0) { fill = '#8d3027'; stroke = '#8d3027'; textFill = '#fff8ea'; fs = 14; fw = '700'; }
       else if (p.depth === 1) { fill = col; stroke = col; textFill = '#fff8ea'; fs = 13; fw = '700'; }
       else if (n.k === 'cat') { fill = '#f5ead7'; fw = '700'; }
       else if (n.jump) { fill = '#f8f3e7'; }
-      var selected = st.graphSel === n.id;
-      if (selected) { stroke = '#9c2f24'; }
+      if (selected) stroke = '#9c2f24';
 
       var hasBadge = n.artsAll && n.artsAll.length && p.depth >= 1;
-      var labelMaxW = w - 20 - (hasBadge ? 36 : 0);
+      var riT = (!n.children || !n.children.length) ? relatedInfo(n) : null;
+      var badgeTxt = n.k === 'f' ? String(n.artsAll.length) : (function () { var s0 = learnStats(n.artsAll); return s0.mastered + '/' + s0.total; })();
+      if (riT && riT.extra.length) badgeTxt = riT.core.length + '+' + riT.extra.length;
+      var chipW = Math.max(29, badgeTxt.length * 5.8 + 11);
+      var labelMaxW = w - 20 - (hasBadge ? chipW + 6 : 0);
       var maxChars = Math.max(3, Math.floor(labelMaxW / (fs + 0.3)));
       var label = n.t.length > maxChars ? n.t.slice(0, maxChars - 1) + '…' : n.t;
-      boxes += '<g data-gnode="' + esc(n.id) + '" style="cursor:pointer"><title>' + esc(crumb(n)) + '</title>' +
+      var tipTxt = crumb(n);
+      if (riT && riT.all.length) tipTxt += '\n相关条文共 ' + riT.all.length + ' 条' + (riT.extra.length ? '（本证 ' + riT.core.length + ' · 同方其他 ' + riT.extra.length + '）' : '') + (p.expandable ? '，点右侧 + 展开' : '');
+      boxes += '<g data-gnode="' + esc(n.id) + '" style="cursor:pointer"><title>' + esc(tipTxt) + '</title>' +
         '<rect x="' + x + '" y="' + (p.y - h / 2) + '" width="' + w + '" height="' + h + '" rx="9" fill="' + fill + '" stroke="' + stroke + '" stroke-width="' + (selected ? 2.4 : 1.3) + '"/>' +
         '<text x="' + (x + 10) + '" y="' + (p.y + 4) + '" font-size="' + fs + '" font-weight="' + fw + '" fill="' + textFill + '">' + esc(label) + '</text>';
       if (hasBadge) {
         var stat = learnStats(n.artsAll);
-        var chipX = x + w - 37;
-        boxes += '<rect x="' + chipX + '" y="' + (p.y - 9) + '" width="29" height="18" rx="9" fill="' + (p.depth === 1 ? 'rgba(255,255,255,.22)' : 'rgba(63,107,87,.12)') + '"/>' +
-          '<text x="' + (chipX + 14.5) + '" y="' + (p.y + 3.5) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + (p.depth === 1 ? '#fff8ea' : (stat.mastered ? '#2f6b4f' : col)) + '">' + (n.k === 'f' ? n.artsAll.length : stat.mastered + '/' + stat.total) + '</text>';
+        var chipX = x + w - chipW - 6;
+        boxes += '<rect x="' + chipX + '" y="' + (p.y - 9) + '" width="' + chipW + '" height="18" rx="9" fill="' + (p.depth === 1 ? 'rgba(255,255,255,.22)' : 'rgba(63,107,87,.12)') + '"/>' +
+          '<text x="' + (chipX + chipW / 2) + '" y="' + (p.y + 3.5) + '" text-anchor="middle" font-size="9.5" font-weight="700" fill="' + (p.depth === 1 ? '#fff8ea' : (stat.mastered ? '#2f6b4f' : col)) + '">' + badgeTxt + '</text>';
       }
-      if (p.hasKids) {
-        var gx = x + w + 6, open = isGraphNodeOpen(n, p.depth);
+      if (p.expandable && n.id !== '__root') {
+        var gx = x + w + 6, open = p.open;
         boxes += '<g data-gtoggle="' + esc(n.id) + '" style="cursor:pointer"><rect x="' + (gx - 12) + '" y="' + (p.y - 12) + '" width="26" height="24" fill="transparent"/>' +
           '<circle cx="' + gx + '" cy="' + p.y + '" r="8.5" fill="#fffdf7" stroke="' + col + '" stroke-width="1.4"/>' +
           '<text x="' + gx + '" y="' + (p.y + 4) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + col + '">' + (open ? '−' : '+') + '</text></g>';
@@ -351,25 +432,41 @@
     });
 
     var zoom = st.graphZoom || 1;
-    var h = '<div class="mm-canvas-scroll" id="mm-canvas-scroll" data-root-y="' + Math.round(rootY * zoom) + '"><div style="width:' + Math.round(W * zoom) + 'px;height:' + Math.round(H * zoom) + 'px"><div style="width:' + W + 'px;height:' + H + 'px;transform:scale(' + zoom + ');transform-origin:0 0">' +
+    var h = '<div class="mm-canvas-scroll" id="mm-canvas-scroll" data-root-y="' + Math.round(rootY * zoom) + '" data-w="' + W + '" data-h="' + H + '"><div class="mm-sizer" style="width:' + Math.round(W * zoom) + 'px;height:' + Math.round(H * zoom) + 'px"><div class="mm-zoomer" style="width:' + W + 'px;height:' + H + 'px;transform:scale(' + zoom + ');transform-origin:0 0">' +
       '<svg id="mm-graph-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '" xmlns="http://www.w3.org/2000/svg">' + edges + boxes + '</svg>' +
       '</div></div></div>';
 
-    var selId = st.graphSel && pos[st.graphSel] ? st.graphSel : '__root';
-    if (st.graphSel && st.graphSel !== '__root' && !pos[st.graphSel]) selId = '__root';
-    var selNode = selId === '__root' ? { id: '__root', t: '伤寒论', k: 'root', children: visibleBranches() } : BY_ID[selId];
-    h += '<div class="mm-gdetail" id="mm-gdetail">' + graphDetailCard(selNode) + '</div>';
+    var selId = '';
+    if (st.graphSel && pos[st.graphSel]) selId = st.graphSel;
+    else if (st.graphSel && st.graphSel.indexOf('art:') === 0 && st.graphSelParent && pos[st.graphSelParent]) selId = st.graphSelParent;
+    else if (st.graphSel && BY_ID[st.graphSel]) selId = st.graphSel;
+    if (!selId) selId = '__root';
+    var selNode = selId === '__root' ? { id: '__root', t: '伤寒论', k: 'root', children: visibleBranches() } : pos[selId].node;
+    var showDetail = !(st.fs && st.view === 'graph' && (st.fsHideDetail || !st.graphSel));
+    if (showDetail) h += '<div class="mm-gdetail" id="mm-gdetail">' + graphDetailCard(selNode) + '</div>';
     return h;
+  }
+
+  function gdCloseBtn() {
+    return (st.fs && st.view === 'graph') ? '<button type="button" class="mm-gd-close" data-mm="gdclose" aria-label="关闭详情">×</button>' : '';
   }
 
   function graphDetailCard(n) {
     if (n.id === '__root') {
-      var h = '<div class="mm-gd-head"><b>伤寒论 · 全书方证总纲</b><span>点击上方任一节点查看其方药与条文</span></div><div class="mm-gd-children">' +
+      var hr = '<div class="mm-gd-head"><b>伤寒论 · 全书方证总纲</b><span>点击上方任一节点查看其方药与条文；方证节点点右侧 + 可展开全部相关条文</span><button type="button" class="mm-inline-btn" data-mm="gdclose" style="float:right">收起</button></div><div class="mm-gd-children">' +
         visibleBranches().map(function (b) { return '<button type="button" data-mm="gsel" data-id="' + esc(b.id) + '">' + esc(b.short) + '</button>'; }).join('') + '</div>';
-      return h;
+      return hr;
+    }
+    if (n.k === 'art') {
+      if (!ART[n.aid]) return '';
+      var tagTxt = n.artTag === 'core' ? '本证核心条文' : n.artTag === 'ref' ? '互参 / 备考条文' : '同方其他条文';
+      var ha = '<div class="mm-gd-crumb">' + esc(n._crumb || '') + '</div>' +
+        '<div class="mm-gd-title"><b>第 ' + n.aid + ' 条</b><span class="mm-art-badge t-' + n.artTag + '">' + tagTxt + '</span>' +
+        '<button type="button" class="mm-inline-btn" data-mm="focusaid" data-aid="' + n.aid + '">树状定位 ›</button>' + gdCloseBtn() + '</div>';
+      return ha + '<div class="mm-g-art">' + inlineArt(n.aid, 'g', { noClose: true }) + '</div>';
     }
     var kids = n.children || [];
-    var h = '<div class="mm-gd-crumb">' + esc(crumb(n)) + '</div><div class="mm-gd-title"><b>' + esc(n.t) + '</b>' + roleBadge(n) + '<button type="button" class="mm-inline-btn" data-mm="focus" data-id="' + esc(n.id) + '">树状定位 ›</button></div>';
+    var h = '<div class="mm-gd-crumb">' + esc(crumb(n)) + '</div><div class="mm-gd-title"><b>' + esc(n.t) + '</b>' + roleBadge(n) + '<button type="button" class="mm-inline-btn" data-mm="focus" data-id="' + esc(n.id) + '">树状定位 ›</button>' + gdCloseBtn() + '</div>';
     if (n.jump) return h + '<div class="mm-tip">该分支已汇总于「合病、并病」独立分支。<button type="button" class="mm-inline-btn" data-mm="jump" data-target="' + esc(n.jump) + '">立即前往 ›</button></div>';
     if (kids.length) {
       h += '<div class="mm-gd-stats">核心条文 ' + (n.artsAll || []).length + ' 条 · 下属 ' + kids.length + ' 项</div><div class="mm-gd-children">' +
@@ -377,7 +474,12 @@
       if (n.tip) h += '<div class="mm-tip"><b>要点</b>' + esc(n.tip) + '</div>';
       return h;
     }
-    return h + '<div class="mm-gd-leaf">' + leafBody(n, false) + '</div>';
+    var ri = relatedInfo(n);
+    var openArts = !!st.graphOpen[n.id];
+    var exHtml = ri.all.length ? '<div class="mm-gd-openarts"><button type="button" class="mm-inline-btn" data-mm="gtoggle" data-id="' + esc(n.id) + '">' +
+      (openArts ? '收起图中条文（' + ri.all.length + '）' : '在图中展开全部相关条文（' + ri.all.length + ' 条）') + '</button>' +
+      '<span class="mm-gd-openarts-note">本证 ' + ri.core.length + ' 条' + (ri.extra.length ? ' · 同方其他 ' + ri.extra.length + ' 条' : '') + '</span></div>' : '';
+    return h + exHtml + '<div class="mm-gd-leaf">' + leafBody(n, false) + '</div>';
   }
 
   /* ---------------- 页面主体 ---------------- */
@@ -413,7 +515,9 @@
     var ids = Object.keys(uniquePrimary).map(Number), mCount = 0;
     ids.forEach(function (id) { if ((S().learn[id] || 0) === 2) mCount++; });
 
-    var h = '<div class="mm-page" id="mm-root">';
+    var fsCls = st.fs ? ' mm-fs' : '';
+    if (st.fs && st.view === 'graph' && !st.q.trim()) fsCls += ' mm-fs-graph';
+    var h = '<div class="mm-page' + fsCls + '" id="mm-root">';
     h += '<div class="mm-hero"><div class="mm-hero-top"><span class="mm-seal">图</span><div class="grow"><h1>六经方证思维导图</h1><p>导图骨架依你的手稿 · 证型与条文号据规划教材及高校教学大纲校补</p></div></div>' +
       '<div class="mm-stats"><div><b>8</b><span>主干大类</span></div><div><b>' + P.stats.nodes + '</b><span>导图节点</span></div><div><b>' + ids.length + '/398</b><span>主干覆盖</span></div><div><b>' + mCount + '/' + ids.length + '</b><span>已掌握</span></div></div></div>';
 
@@ -423,10 +527,11 @@
         [[1, '大类'], [2, '本/变/类'], [3, '证型'], [5, '全展']].map(function (x) {
           return '<button type="button" class="' + (st.graphLevel === x[0] && !Object.keys(st.graphOpen).length ? 'on' : '') + '" data-mm="glevel" data-lv="' + x[0] + '">' + x[1] + '</button>';
         }).join('') + '</div><div class="mm-zoom-ctrl"><button type="button" data-mm="gzoom" data-z="-0.15" aria-label="缩小">−</button><b>' + Math.round((st.graphZoom || 1) * 100) + '%</b><button type="button" data-mm="gzoom" data-z="0.15" aria-label="放大">＋</button></div></div>' +
-        '<div class="mm-gbar-tip">点框看详情，点框外 ± 圆钮展开/收起分支；画布可拖动与缩放</div>';
+        '<div class="mm-gbar-tip">点框看详情；方证节点点右侧 + 展开全部相关条文；单指拖动画布、双指缩放</div>';
     }
     h += '<div class="mm-stick"><div class="mm-modebar"><div class="seg"><button type="button" class="' + (st.view === 'tree' ? 'on' : '') + '" data-mm="view" data-v="tree">树状导图</button><button type="button" class="' + (st.view === 'graph' ? 'on' : '') + '" data-mm="view" data-v="graph">横向脑图</button></div>' +
-      (st.view === 'tree' ? '<button type="button" class="mm-detail-btn" data-mm="detail">' + (st.detail ? '详版' : '简版') + '</button>' : '') + '</div>' +
+      (st.view === 'tree' ? '<button type="button" class="mm-detail-btn" data-mm="detail">' + (st.detail ? '详版' : '简版') + '</button>' : '') +
+      '<button type="button" class="mm-fs-btn' + (st.fs ? ' on' : '') + '" data-mm="fullscreen">' + (st.fs ? '退出全屏' : '全屏') + '</button></div>' +
       gBar +
       '<div class="mm-search"><span>⌕</span><input id="mm-q" type="search" placeholder="搜证型 / 方名 / 条号 / 原文词（如 痞、桂枝汤、149）" value="' + esc(st.q) + '" data-mm-input="q"><button type="button" id="mm-q-clear" data-mm="clearq" style="display:' + (st.q ? 'block' : 'none') + '" aria-label="清空搜索">×</button></div></div>';
 
@@ -522,8 +627,9 @@
     var el = document.getElementById('view');
     if (el) el.innerHTML = pageHtml();
     window.scrollTo(0, y);
+    syncFsBody();
     var nsc = document.getElementById('mm-canvas-scroll');
-    if (nsc) { nsc.scrollLeft = sx; nsc.scrollTop = sy; }
+    if (nsc) { nsc.scrollLeft = sx; nsc.scrollTop = sy; bindPan(nsc); }
   }
 
   function refreshBody() {
@@ -534,10 +640,14 @@
     if (body) body.innerHTML = bodyHtml();
     window.scrollTo(0, y);
     var nsc = document.getElementById('mm-canvas-scroll');
-    if (nsc) { nsc.scrollLeft = sx; nsc.scrollTop = sy; }
+    if (nsc) { nsc.scrollLeft = sx; nsc.scrollTop = sy; bindPan(nsc); }
     // 同步顶部按钮态（不重建搜索框以免丢焦点）
     document.querySelectorAll('[data-mm="cat"]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-k') === st.activeCat); });
     document.querySelectorAll('[data-mm="view"]').forEach(function (b) { b.classList.toggle('on', b.getAttribute('data-v') === st.view); });
+    document.querySelectorAll('.mm-gbar-presets [data-mm="glevel"]').forEach(function (b) {
+      b.classList.toggle('on', parseInt(b.getAttribute('data-lv'), 10) === st.graphLevel && !Object.keys(st.graphOpen).length);
+    });
+    var zl = document.querySelector('.mm-zoom-ctrl b'); if (zl) zl.textContent = Math.round((st.graphZoom || 1) * 100) + '%';
     var clr = document.getElementById('mm-q-clear'); if (clr) clr.style.display = st.q ? 'block' : 'none';
   }
 
@@ -586,6 +696,7 @@
       window.App.setLearn(parseInt(el.getAttribute('data-aid'), 10), parseInt(el.getAttribute('data-v'), 10));
     } else if (act === 'view') {
       st.view = el.getAttribute('data-v'); st.q = '';
+      if (st.fs) st.fsHideDetail = true;
       savePrefs(); renderAll(true);
       if (st.view === 'graph') centerGraphHome();
     } else if (act === 'detail') {
@@ -637,7 +748,45 @@
       if (sc1) { sc1.scrollLeft = Math.max(0, fx * st.graphZoom - sc1.clientWidth / 2); sc1.scrollTop = Math.max(0, fy * st.graphZoom - sc1.clientHeight / 2); }
     } else if (act === 'gsel') {
       st.graphSel = el.getAttribute('data-id');
+      st.graphSelParent = '';
+      st.fsHideDetail = false;
       savePrefs(); refreshBody();
+    } else if (act === 'gtoggle') {
+      var gtid = el.getAttribute('data-id');
+      if (BY_ID[gtid]) {
+        var willOpen = !st.graphOpen[gtid];
+        st.graphOpen[gtid] = willOpen;
+        if (!willOpen && st.graphSel && st.graphSel.indexOf('art:') === 0 && st.graphSelParent === gtid) {
+          st.graphSel = gtid; st.graphSelParent = '';
+        }
+        savePrefs(); refreshBody();
+        if (willOpen) { fitLeafColumn(gtid); revealNewColumn(gtid); }
+      }
+    } else if (act === 'gdclose') {
+      st.graphSel = ''; st.graphSelParent = ''; st.fsHideDetail = true;
+      savePrefs(); refreshBody();
+    } else if (act === 'focusaid') {
+      locateAid(parseInt(el.getAttribute('data-aid'), 10), true);
+    } else if (act === 'extras') {
+      var enid = el.getAttribute('data-nid'), en = BY_ID[enid];
+      if (en) {
+        var eids = relatedInfo(en).extra;
+        var allOn = eids.length && eids.every(function (a) { return !!st.openAids[enid + ':' + a]; });
+        var openNow = !allOn;
+        eids.forEach(function (a) { if (openNow) st.openAids[enid + ':' + a] = true; else delete st.openAids[enid + ':' + a]; });
+        st.extras[enid] = openNow;
+        savePrefs(); refreshBody();
+      }
+    } else if (act === 'fullscreen') {
+      st.fs = !st.fs;
+      st.fsHideDetail = st.fs;
+      savePrefs(); renderAll(true);
+      if (st.view === 'graph' && st.fs) {
+        requestAnimationFrame(function () {
+          var sc2 = document.getElementById('mm-canvas-scroll');
+          if (sc2) bindPan(sc2);
+        });
+      }
     } else if (act === 'closeloc') {
       st.locChoices = null; renderAll(true);
     } else if (act === 'locpick') {
@@ -654,20 +803,74 @@
     }
   }
 
+  function fitLeafColumn(tid) {
+    var sc = document.getElementById('mm-canvas-scroll');
+    if (!sc) return;
+    var leafEl = sc.querySelector('[data-gnode="' + tid + '"]');
+    var artEl = sc.querySelector('[data-gpar="' + tid + '"]');
+    if (!leafEl || !artEl) return;
+    var z = st.graphZoom || 1;
+    var span = (artEl.getBoundingClientRect().right - leafEl.getBoundingClientRect().left) / z;
+    var avail = sc.clientWidth - 26;
+    if (span > 0 && span * z > avail) {
+      var nz = Math.floor((avail / span) * 100) / 100;
+      nz = Math.max(0.6, Math.min(z, nz));
+      if (nz < z - 0.01) { st.graphZoom = nz; savePrefs(); refreshBody(); }
+    }
+  }
+
+  function revealNewColumn(tid) {
+    requestAnimationFrame(function () {
+      var sc = document.getElementById('mm-canvas-scroll');
+      if (!sc) return;
+      var first = sc.querySelector('[data-gpar="' + tid + '"]');
+      if (!first) return;
+      var r = first.getBoundingClientRect(), cr = sc.getBoundingClientRect();
+      var maxSL = Math.max(0, sc.scrollWidth - sc.clientWidth);
+      if (r.right > cr.right - 12) sc.scrollLeft = Math.min(maxSL, sc.scrollLeft + (r.right - cr.right) + 14);
+      else if (r.left < cr.left + 10) sc.scrollLeft = Math.max(0, sc.scrollLeft + r.left - cr.left - 14);
+      var leafEl = sc.querySelector('[data-gnode="' + tid + '"]');
+      if (!leafEl) return;
+      var visH = cr.height;
+      var gd = document.getElementById('mm-gdetail');
+      if (st.fs && st.view === 'graph' && gd) {
+        var gr = gd.getBoundingClientRect();
+        if (gr.height > 0) visH = Math.max(120, cr.height - Math.max(0, cr.bottom - gr.top));
+      }
+      var lc = leafEl.getBoundingClientRect();
+      var lcy = (lc.top + lc.bottom) / 2 - cr.top;
+      if (lcy < 36 || lcy > visH - 36) {
+        var maxST = Math.max(0, sc.scrollHeight - sc.clientHeight);
+        sc.scrollTop = Math.max(0, Math.min(maxST, sc.scrollTop + lcy - visH * 0.44));
+      }
+    });
+  }
+
   function handleGraphClick(e) {
     var tg = e.target.closest ? e.target.closest('[data-gtoggle]') : null;
     if (tg) {
       e.preventDefault(); e.stopPropagation();
       var tid = tg.getAttribute('data-gtoggle');
-      var n = tid === '__root' ? { id: '__root' } : BY_ID[tid];
-      var curOpen = tid in st.graphOpen ? st.graphOpen[tid] : (st.graphLevel > depthOf(tid));
-      st.graphOpen[tid] = !curOpen;
+      var n = tid === '__root' ? null : BY_ID[tid];
+      var isLeaf = n && (!n.children || !n.children.length);
+      var curOpen;
+      if (tid === '__root') curOpen = true;
+      else if (isLeaf) curOpen = !!st.graphOpen[tid];
+      else curOpen = (tid in st.graphOpen) ? st.graphOpen[tid] : (st.graphLevel > depthOf(tid));
+      var nextOpen = !curOpen;
+      st.graphOpen[tid] = nextOpen;
+      if (!nextOpen && st.graphSel && st.graphSel.indexOf('art:') === 0 && st.graphSelParent === tid) {
+        st.graphSel = tid; st.graphSelParent = '';
+      }
       savePrefs(); refreshBody();
+      if (nextOpen) { fitLeafColumn(tid); revealNewColumn(tid); }
       return true;
     }
     var gn = e.target.closest ? e.target.closest('[data-gnode]') : null;
     if (gn) {
       st.graphSel = gn.getAttribute('data-gnode');
+      st.graphSelParent = gn.getAttribute('data-gpar') || '';
+      st.fsHideDetail = false;
       savePrefs(); refreshBody();
       return true;
     }
@@ -680,6 +883,151 @@
     return d + 1;
   }
 
+  /* 画布手势：单指/鼠标拖动平移（带惯性），双指捏合缩放；轻触仍按点击处理 */
+  var lastPanEnd = 0;
+  function bindPan(sc) {
+    if (!sc || sc._panBound) return;
+    sc._panBound = true;
+    var pointers = {}, pan = null, pinch = null, raf = 0;
+    var velX = 0, velY = 0, lastT = 0, lastX = 0, lastY = 0;
+
+    function stopInertia() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    function liveZoom(z) {
+      var zoomer = sc.querySelector('.mm-zoomer'), sizer = sc.querySelector('.mm-sizer');
+      if (!zoomer || !sizer) return;
+      var W = parseFloat(sc.getAttribute('data-w')) || 0, H = parseFloat(sc.getAttribute('data-h')) || 0;
+      zoomer.style.transform = 'scale(' + z + ')';
+      sizer.style.width = Math.round(W * z) + 'px';
+      sizer.style.height = Math.round(H * z) + 'px';
+      sc._liveZoom = z;
+      var lbl = document.querySelector('.mm-zoom-ctrl b');
+      if (lbl) lbl.textContent = Math.round(z * 100) + '%';
+    }
+    function commitZoom() {
+      var z = sc._liveZoom; sc._liveZoom = 0;
+      if (!z) return;
+      var old = st.graphZoom || 1;
+      if (Math.abs(z - old) < 0.01) return;
+      var rect = sc.getBoundingClientRect();
+      var px = pinch ? pinch.cx - rect.left : sc.clientWidth / 2;
+      var py = pinch ? pinch.cy - rect.top : sc.clientHeight / 2;
+      var cx = sc.scrollLeft + px, cy = sc.scrollTop + py;
+      st.graphZoom = z; savePrefs();
+      refreshBody();
+      var nsc = document.getElementById('mm-canvas-scroll');
+      if (nsc) {
+        var nr = nsc.getBoundingClientRect();
+        nsc.scrollLeft = Math.max(0, cx / old * z - (pinch ? pinch.cx - nr.left : nsc.clientWidth / 2));
+        nsc.scrollTop = Math.max(0, cy / old * z - (pinch ? pinch.cy - nr.top : nsc.clientHeight / 2));
+      }
+    }
+    function startInertia() {
+      if (Math.abs(velX) < 0.05 && Math.abs(velY) < 0.05) return;
+      var lt = performance.now();
+      function step(now) {
+        if (!sc.isConnected) { raf = 0; return; }
+        var dt = Math.min(32, Math.max(8, now - lt)); lt = now;
+        sc.scrollLeft -= velX * dt;
+        sc.scrollTop -= velY * dt;
+        var decay = Math.pow(0.93, dt / 16);
+        velX *= decay; velY *= decay;
+        if (Math.abs(velX) > 0.015 || Math.abs(velY) > 0.015) raf = requestAnimationFrame(step); else raf = 0;
+      }
+      raf = requestAnimationFrame(step);
+    }
+
+    sc.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      stopInertia();
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length === 1) {
+        pan = { id: e.pointerId, sx: e.clientX, sy: e.clientY, sl: sc.scrollLeft, st: sc.scrollTop, moved: false };
+        pinch = null;
+        velX = velY = 0; lastT = performance.now(); lastX = e.clientX; lastY = e.clientY;
+      } else if (ids.length === 2) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        pinch = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: st.graphZoom || 1, cx: (a.x + b.x) / 2, cy: (a.y + b.y) / 2, moved: false };
+        pan = null; sc._liveZoom = 0;
+      }
+    });
+
+    sc.addEventListener('pointermove', function (e) {
+      if (!(e.pointerId in pointers)) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pointers);
+      if (ids.length >= 2 && pinch) {
+        var a = pointers[ids[0]], b = pointers[ids[1]];
+        var d = Math.hypot(a.x - b.x, a.y - b.y) || 1;
+        pinch.cx = (a.x + b.x) / 2; pinch.cy = (a.y + b.y) / 2;
+        if (!pinch.moved && Math.abs(d - pinch.d) > 5) {
+          pinch.moved = true;
+          try { sc.setPointerCapture(e.pointerId); } catch (err) { }
+        }
+        if (pinch.moved) {
+          var z = Math.round(pinch.z * d / pinch.d * 100) / 100;
+          z = Math.max(0.4, Math.min(2.2, z));
+          liveZoom(z);
+          e.preventDefault();
+        }
+        return;
+      }
+      if (pan && e.pointerId === pan.id) {
+        var dx = e.clientX - pan.sx, dy = e.clientY - pan.sy;
+        if (!pan.moved && Math.hypot(dx, dy) > 6) {
+          pan.moved = true;
+          sc.classList.add('dragging');
+          try { sc.setPointerCapture(e.pointerId); } catch (err) { }
+        }
+        if (pan.moved) {
+          sc.scrollLeft = pan.sl - dx;
+          sc.scrollTop = pan.st - dy;
+          var now = performance.now(), dt = Math.max(4, now - lastT);
+          velX = Math.max(-2.6, Math.min(2.6, (e.clientX - lastX) / dt));
+          velY = Math.max(-2.6, Math.min(2.6, (e.clientY - lastY) / dt));
+          lastT = now; lastX = e.clientX; lastY = e.clientY;
+          e.preventDefault();
+        }
+      }
+    }, { passive: false });
+
+    function onUp(e) {
+      if (!(e.pointerId in pointers)) return;
+      delete pointers[e.pointerId];
+      try { sc.releasePointerCapture(e.pointerId); } catch (err) { }
+      if (pinch) {
+        var movedPinch = pinch.moved;
+        if (movedPinch) {
+          lastPanEnd = Date.now();
+          commitZoom();
+          pinch = null; pan = null;
+          return;
+        }
+        pinch = null;
+        if (!sc.isConnected) return;
+        var idsLeft = Object.keys(pointers);
+        if (idsLeft.length === 1) {
+          var p0 = pointers[idsLeft[0]];
+          pan = { id: Number(idsLeft[0]), sx: p0.x, sy: p0.y, sl: sc.scrollLeft, st: sc.scrollTop, moved: true };
+        }
+        return;
+      }
+      if (pan && Number(e.pointerId) === pan.id) {
+        var moved = pan.moved;
+        pan = null;
+        sc.classList.remove('dragging');
+        if (moved) { lastPanEnd = Date.now(); startInertia(); }
+      }
+    }
+    sc.addEventListener('pointerup', onUp);
+    sc.addEventListener('pointercancel', onUp);
+  }
+
+  function syncFsBody() {
+    var on = !!(st.fs && /^#\/read\/mindmap/.test(location.hash || ''));
+    document.body.classList.toggle('mm-fs-on', on);
+  }
+
   var bound = false;
   function ensureBound() {
     if (bound) return;
@@ -688,6 +1036,7 @@
     view.addEventListener('click', function (e) {
       var mm = e.target.closest ? e.target.closest('#mm-root') : null;
       if (!mm) return;
+      if (Date.now() - lastPanEnd < 350) { e.preventDefault(); e.stopPropagation(); return; }
       if (e.target.closest('a')) return; // 保留方剂/详情链接默认跳转
       if (handleGraphClick(e)) return;
       var actEl = e.target.closest('[data-mm]');
@@ -735,15 +1084,26 @@
     return null;
   }
 
+  window.addEventListener('hashchange', function () {
+    if (!/^#\/read\/mindmap(\?|$)/.test(location.hash || '')) {
+      if (st.fs) st.fs = false;
+      document.body.classList.remove('mm-fs-on');
+    }
+  });
+
   window.MindMapUI = {
     view: function (parts, qs) {
       window.SH.renderTopbar('思维导图', { back: '#/read', right: '方证脉络' });
       var focus = applyRouteParams(qs || {});
       this._pendingFocus = focus;
+      syncFsBody();
       return { html: pageHtml(), tab: 'read' };
     },
     afterRender: function (parts, qs) {
       ensureBound();
+      syncFsBody();
+      var gsc = document.getElementById('mm-canvas-scroll');
+      if (gsc) bindPan(gsc);
       var f = this._pendingFocus; this._pendingFocus = null;
       if (!f && st.view === 'graph') centerGraphHome();
       if (f) {
