@@ -926,3 +926,12 @@ details.wk .wb .cl{display:inline-block;margin:2px 5px 2px 0;padding:1px 9px;bor
 .therapy-summary{font-size:12px;line-height:1.8;color:var(--ink2);margin:7px 0 5px}.therapy-basis{font-size:8.5px;line-height:1.55;color:var(--muted);padding-top:5px;border-top:1px dashed #d8c9ae}
 .read-mode button{white-space:nowrap;padding-left:8px;padding-right:8px}.therapy-guide{border-left-color:#697c4b;background:#f1efdf}
 @media(max-width:380px){.therapy-primary-name{display:none}.therapy-head>a{font-size:9px}.therapy-card{padding:10px}.therapy-summary{font-size:11.5px}.read-mode button{font-size:10px;padding-left:5px;padding-right:5px}.read-study-tools>a{font-size:10px;white-space:nowrap}}
+
+/* v5.7 · 记忆背诵与智能测验 */
+.cloze-mode-panel{padding:11px;margin-bottom:12px;background:var(--card);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}
+.cloze-mode{display:flex;margin:0}.cloze-mode button{flex:1;padding-left:5px;padding-right:5px;white-space:nowrap}.cloze-mode-desc{margin-top:8px;text-align:center;font-size:10.5px;line-height:1.65;color:var(--muted)}
+.cloze-state{float:right;font-family:var(--sans);font-size:9px;letter-spacing:0;color:var(--green);padding:2px 6px;border-radius:99px;background:var(--green-soft)}
+.cloze-hub-stats{display:flex;justify-content:space-around;gap:6px;margin:10px 0;padding:8px 4px;border-radius:9px;background:#f6efdf;font-size:10px;color:var(--muted)}.cloze-hub-stats b{color:var(--red);font-size:13px;margin-left:3px}
+.smart-quiz-card{border-color:rgba(63,107,87,.35);background:linear-gradient(145deg,#fffdf7,#f0f3e9)}.smart-reason{display:inline-block;max-width:100%;box-sizing:border-box;margin:0 0 8px 6px;padding:2px 7px;border-radius:99px;background:var(--green-soft);color:var(--green);font-size:9px;line-height:1.5;vertical-align:top}
+.row .btn[onclick*="clozeNext"]{font-size:12px;padding-left:6px;padding-right:6px;white-space:nowrap}
+@media(max-width:380px){.cloze-mode button{font-size:11px}.cloze-card{padding:18px 14px}.cloze-card .ct{font-size:18px}.cloze-state{font-size:8px}.smart-reason{display:block;margin-left:0;width:max-content}.row .btn[onclick*="clozeNext"]{font-size:11px}}

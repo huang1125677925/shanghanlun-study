@@ -136,8 +136,8 @@
   /* ---------------- state ---------------- */
   var DEFAULT = {
     start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {}, checkin: {},
-    quiz: { total: 0, correct: 0, wrong: [], history: [] },
-    cloze: { total: 0 },
+    quiz: { total: 0, correct: 0, wrong: [], history: [], articleStats: {} },
+    cloze: { total: 0, mode: 'memory', known: {}, wrong: {}, seen: {}, reviews: {}, last: {} },
     herb: { start: todayStr(), learn: {}, learnAt: {}, fav: {}, notes: {} },
     fangCompare: { history: [] },
     articleCompare: { history: [] },
@@ -155,6 +155,11 @@
       if (!s.quiz) s.quiz = JSON.parse(JSON.stringify(DEFAULT.quiz));
       if (!s.quiz.wrong) s.quiz.wrong = [];
       if (!s.quiz.history) s.quiz.history = [];
+      if (!s.quiz.articleStats || typeof s.quiz.articleStats !== 'object') s.quiz.articleStats = {};
+      if (!s.cloze || typeof s.cloze !== 'object') s.cloze = JSON.parse(JSON.stringify(DEFAULT.cloze));
+      if (['default', 'random', 'memory'].indexOf(s.cloze.mode) < 0) s.cloze.mode = 'memory';
+      ['known', 'wrong', 'seen', 'reviews', 'last'].forEach(function (k) { if (!s.cloze[k] || typeof s.cloze[k] !== 'object') s.cloze[k] = {}; });
+      s.cloze.total = Number(s.cloze.total) || 0;
       if (!s.herb) s.herb = JSON.parse(JSON.stringify(DEFAULT.herb));
       ['start', 'learn', 'learnAt', 'fav', 'notes'].forEach(function (k) {
         if (s.herb[k] === undefined) s.herb[k] = JSON.parse(JSON.stringify(DEFAULT.herb[k]));
@@ -173,10 +178,12 @@
       if (typeof s.settings.showHu !== 'boolean') s.settings.showHu = true;
       /* 原文阅读位置（v5.5）：筛选模式与上次所看条目，旧数据自动补齐 */
       if (!s.read || typeof s.read !== 'object') s.read = JSON.parse(JSON.stringify(DEFAULT.read));
-      if (s.read.mode !== 'type') s.read.mode = 'section';
+      if (['section', 'type', 'therapy'].indexOf(s.read.mode) < 0) s.read.mode = 'section';
       s.read.sec = s.read.sec == null ? 'all' : String(s.read.sec);
       if (s.read.mode === 'type') {
         if (s.read.sec !== 'all' && !(window.ARTICLE_STUDY && ARTICLE_STUDY.types && ARTICLE_STUDY.types[s.read.sec])) s.read.sec = 'all';
+      } else if (s.read.mode === 'therapy') {
+        if (s.read.sec !== 'all' && !(window.ARTICLE_STUDY && ARTICLE_STUDY.therapies && ARTICLE_STUDY.therapies[s.read.sec])) s.read.sec = 'all';
       } else if (s.read.sec !== 'all' && !SECBY[parseInt(s.read.sec, 10)]) {
         s.read.sec = 'all';
       }
@@ -415,7 +422,7 @@
     h += '<div class="card"><div class="card-title">今日修习 <span class="small muted" style="font-weight:400;margin-left:auto">' + todayStr() + '</span></div>';
     h += '<div class="task ' + (learnDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">' + learnTitle + '</div><div class="t-sub">' + esc(learnSub) + '</div></div><button class="btn sm" onclick="' + learnAct + '">' + (learnDone ? '再看' : learnBtn) + '</button></div>';
     h += '<div class="task ' + (clozeDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">背诵卡 · 3 张</div><div class="t-sub">六经提纲与核心原文挖空（今日 ' + Math.min(a.cloze || 0, 3) + '/3）</div></div><a class="btn sm ghost" href="#/quiz/cloze">去背诵</a></div>';
-    h += '<div class="task ' + (quizDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">测验 · 10 题</div><div class="t-sub">方证对应、方剂组成、归篇（今日 ' + Math.min(a.quiz || 0, 10) + '/10）</div></div><button class="btn sm" onclick="App.startQuiz(\'random\')">' + (quizDone ? '再练' : '去测验') + '</button></div>';
+    h += '<div class="task ' + (quizDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">智能测验 · 10 题</div><div class="t-sub">错题、未学与未掌握优先（今日 ' + Math.min(a.quiz || 0, 10) + '/10）</div></div><button class="btn sm" onclick="App.startQuiz(\'smart\')">' + (quizDone ? '再练' : '去测验') + '</button></div>';
     h += '</div>';
 
     // daily article
@@ -1149,6 +1156,7 @@
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
       '<li><b>按类型、治法与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型 / 治法分类；治法按汗、吐、下、和、温、清、消、补及利水、固涩、针灸外治、治禁调护等整理，一条可兼涉多法。详情页显示主治法、兼涉治法和简明总结；总纲、传变或预后条文未给出治法时明确标注，不强行套方。点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。原文列表会记住上次看到的条目、滚动位置和筛选条件：切到其他页面再回来，或重启应用后进入原文页，会自动回到上次阅读的位置继续往下读。</li>' +
       '<li><b>三维条文解读</b>　有方名的条文可依次切换胡希恕、刘渡舟和方药解读；方药页说明选方理由、主要药物与本条症状的对应、方义节选和禁忌。卡片横滑不会触发条文翻页，点药返回仍保留当前页。</li>' +
+      '<li><b>记忆背诵与智能测验</b>　背诵卡可选核心 25、全部 398 随机和记忆模式；记忆模式已会不再出，没记住按次数优先，未背内容随后补充。智能测验优先错题、未学和未掌握条文，联动背诵记录，已掌握内容降频；每题显示出题原因，作答后重新调整下一组。</li>' +
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
@@ -1380,8 +1388,9 @@
   }
 
   /* ---------- quiz ---------- */
-  function genFangByArticle(secIdx) {
+  function genFangByArticle(secIdx, articleId) {
     var cands = D.articles.filter(function (a) {
+      if (articleId && a.id !== articleId) return false;
       if (a.fangs.length !== 1) return false;
       if (secIdx !== null && a.sec !== secIdx) return false;
       var n = a.fangs[0];
@@ -1396,7 +1405,7 @@
     var opts = shuffle([correct].concat(sample(others, 3)));
     var f = FBY[correct];
     return {
-      key: 'gz' + a.id + '-' + Math.random().toString(36).slice(2, 6),
+      key: 'gz' + a.id,
       art: a.id,
       tag: '方证对应', q: '下列《伤寒论》原文所述，当用何方？',
       block: a.text.split(correct).join('＿＿＿').replace(/＿＿＿方/g, '＿＿＿'),
@@ -1426,19 +1435,19 @@
       q = '下列哪味药<b style="color:var(--red)">是</b>「' + esc(f.name) + '」的组成？';
     }
     return {
-      key: 'gh' + FID[f.name] + '-' + Math.random().toString(36).slice(2, 6),
+      key: 'gh' + FID[f.name] + '-' + (excludeMode ? 'x' : 'i') + '-' + correct,
       tag: '方剂组成', q: q, block: '',
       opts: opts, a: opts.indexOf(correct),
       ex: '「' + esc(f.name) + '」组成：' + esc(comp) + '。功效：' + esc(f.eff) + '。'
     };
   }
-  function genSec() {
-    var a = pick(D.articles);
+  function genSec(articleId) {
+    var a = articleId && ART[articleId] ? ART[articleId] : pick(D.articles);
     var correct = SECBY[a.sec].short;
     var others = D.sections.map(function (s) { return s.short; }).filter(function (n) { return n !== correct; });
     var opts = shuffle([correct].concat(sample(others, 3)));
     return {
-      key: 'gs' + a.id + '-' + Math.random().toString(36).slice(2, 6),
+      key: 'gs' + a.id,
       art: a.id,
       tag: '归篇定位', q: '《伤寒论》第 ' + a.id + ' 条，属于哪一篇？', block: '',
       opts: opts, a: opts.indexOf(correct),
@@ -1474,10 +1483,59 @@
       var o = JSON.parse(JSON.stringify(q)); o.key = 'c' + i; o.src = 'curated'; return o;
     });
   }
+  function smartReason(id) {
+    var st = S.quiz.articleStats[id] || {}, learn = S.learn[id] || 0;
+    if ((st.wrong || 0) > 0) return '条文错题 ' + st.wrong + ' 次 · 重点复习';
+    if (S.cloze.wrong[id]) return '背诵未记住 · 联动巩固';
+    if (learn === 1) return '在学条文 · 加强巩固';
+    if (!learn) return '未学条文 · 提前熟悉';
+    if (!st.total) return '尚未测过 · 查漏补缺';
+    return '已掌握内容 · 低频回访';
+  }
+  function weightedSmartArticle(excluded) {
+    var pool = [], total = 0;
+    D.articles.forEach(function (a) {
+      if (excluded[a.id]) return;
+      var st = S.quiz.articleStats[a.id] || {}, learn = S.learn[a.id] || 0;
+      var w = learn === 2 ? 0.7 : learn === 1 ? 4 : 3;
+      if (!st.total) w += 2;
+      w += Math.min(9, (st.wrong || 0) * 3);
+      w += Math.min(6, (S.cloze.wrong[a.id] || 0) * 2);
+      if (S.cloze.known[a.id] && learn === 2) w *= 0.3;
+      if (st.total >= 2 && st.correct / st.total >= 0.8) w *= 0.65;
+      pool.push({ id: a.id, w: w }); total += w;
+    });
+    if (!pool.length) return 0;
+    var r = Math.random() * total;
+    for (var i = 0; i < pool.length; i++) { r -= pool[i].w; if (r <= 0) return pool[i].id; }
+    return pool[pool.length - 1].id;
+  }
+  function buildSmartQuiz() {
+    var list = [], usedArts = {}, usedKeys = {};
+    var wrongs = S.quiz.wrong.slice().sort(function (a, b) { return (b.count || 1) - (a.count || 1); });
+    for (var i = 0; i < wrongs.length && list.length < 4; i++) {
+      var w = wrongs[i], aid = w.art || questionArticle(w);
+      if (usedKeys[w.key] || (aid && usedArts[aid])) continue;
+      var copy = JSON.parse(JSON.stringify(w)); copy.src = 'smart';
+      copy.reason = '错题优先' + ((w.count || 1) > 1 ? ' · 曾错 ' + w.count + ' 次' : ' · 再做一次');
+      list.push(copy); usedKeys[w.key] = 1; if (aid) usedArts[aid] = 1;
+    }
+    for (var n = 0; list.length < 10 && n < 80; n++) {
+      var id = weightedSmartArticle(usedArts); if (!id) break;
+      usedArts[id] = 1;
+      var q = genFangByArticle(null, id);
+      if (!q || Math.random() < 0.25) q = genSec(id);
+      if (!q) continue;
+      q.src = 'smart'; q.reason = smartReason(id); list.push(q);
+    }
+    return list;
+  }
   function buildQuiz(type) {
     var list = [];
     var cp = curatedPool();
-    if (type === 'random') {
+    if (type === 'smart') {
+      list = buildSmartQuiz();
+    } else if (type === 'random') {
       list = sample(cp, 3);
       for (var i = 0; list.length < 10 && i < 40; i++) {
         var r = Math.random(), g;
@@ -1530,7 +1588,7 @@
   function addWrong(q) {
     var found = false;
     for (var i = 0; i < S.quiz.wrong.length; i++) {
-      if (S.quiz.wrong[i].key === q.key) { S.quiz.wrong[i].count = (S.quiz.wrong[i].count || 1) + 1; found = true; break; }
+      if (S.quiz.wrong[i].key === q.key || (q.art && S.quiz.wrong[i].art === q.art && S.quiz.wrong[i].tag === q.tag)) { S.quiz.wrong[i].count = (S.quiz.wrong[i].count || 1) + 1; found = true; break; }
     }
     if (!found) {
       S.quiz.wrong.unshift({ key: q.key, tag: q.tag, q: q.q, block: q.block, opts: q.opts, a: q.a, ex: q.ex, art: q.art || questionArticle(q), count: 1 });
@@ -1548,7 +1606,8 @@
     var pulseNotes = Object.keys(pulseS.notes || {}).filter(function (k) { return pulseS.notes[k] && pulseS.notes[k].trim(); }).length;
     var h = '';
     h += '<div class="stats-grid"><div class="stat"><b>' + S.quiz.total + '</b><span>累计答题</span></div><div class="stat"><b>' + (S.quiz.total ? acc + '%' : '—') + '</b><span>正确率</span></div><div class="stat"><b>' + S.quiz.wrong.length + '</b><span>错题本</span></div></div>';
-    h += '<div class="card"><div class="card-title">随机测验 · 10 题</div><div class="small muted" style="margin-bottom:10px">综合题库：人工编写的辨证题 + 由原文与方剂自动生成的方证题、组成题、归篇题。</div><button class="btn block" onclick="App.startQuiz(\'random\')">开始随机测验</button></div>';
+    h += '<div class="card smart-quiz-card"><div class="card-title">智能测验 · 10 题</div><div class="small muted" style="margin-bottom:10px">优先错题、未学和未掌握条文，联动背诵记录；已掌握内容降低出现频率。每题说明出题原因。</div><button class="btn block" onclick="App.startQuiz(\'smart\')">开始智能测验</button></div>';
+    h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">随机测验</div><div class="small muted">人工辨证题 + 方证、组成、归篇与本草题，完全随机。</div></div><button class="btn ghost" onclick="App.startQuiz(\'random\')">开始</button></div></div>';
     h += '<div class="card"><div class="card-title">分篇测验</div><div class="small muted" style="margin-bottom:8px">学完一篇就测一篇（每篇最多 8 题）。</div><div class="sec-quiz">';
     D.sections.forEach(function (s) {
       h += '<button onclick="App.startQuiz(\'sec-' + s.idx + '\')">' + esc(s.short) + '<span>' + s.from + '–' + s.to + '</span></button>';
@@ -1556,7 +1615,8 @@
     h += '</div></div>';
     h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">方剂专练</div><div class="small muted">给你方名选药味、给药味选方名 </div></div><button class="btn" onclick="App.startQuiz(\'fang\')">开始</button></div></div>';
     h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">中药学专练</div><div class="small muted">性味归经、功效识别、分类、类药辨析与安全禁忌</div></div><button class="btn" onclick="App.startQuiz(\'herb\')">开始</button></div><div style="margin-top:9px"><a class="small muted" href="#/herb">先进入本草课程 ›</a></div></div>';
-    h += '<div class="card"><div class="card-title">背诵卡</div><div class="small muted" style="margin-bottom:10px">六经提纲、核心原文挖空自查；点一下显示答案。</div><a class="btn block ghost" href="#/quiz/cloze">打开背诵卡</a></div>';
+    var cs = clozeStats();
+    h += '<div class="card"><div class="card-title">背诵卡</div><div class="small muted" style="margin-bottom:6px">核心 25 / 全部随机 / 记忆模式；记忆模式已会不出，错题与未背优先。</div><div class="cloze-hub-stats"><span>已会 <b>' + cs.known + '</b></span><span>待巩固 <b>' + cs.wrong + '</b></span><span>未背 <b>' + cs.unseen + '</b></span></div><a class="btn block ghost" href="#/quiz/cloze">打开背诵卡</a></div>';
     h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">错题本（' + S.quiz.wrong.length + '）</div><div class="small muted">答错的题自动收录；在错题本里答对一次即移出。</div></div><button class="btn' + (S.quiz.wrong.length ? '' : ' ghost') + '" onclick="App.startQuiz(\'wrong\')">重做错题</button></div>' + (S.quiz.wrong.length ? '<div style="margin-top:10px"><button class="btn sm ghost" onclick="App.clearWrong()">清空错题本</button></div>' : '') + '</div>';
     return h;
   }
@@ -1565,9 +1625,9 @@
     var qz = ui.quiz;
     if (qz.finished) return viewQuizResult();
     var q = qz.list[qz.idx];
-    renderTopbar('测验', { back: '#/quiz', right: (qz.idx + 1) + ' / ' + qz.list.length });
+    renderTopbar(qz.type === 'smart' ? '智能测验' : '测验', { back: '#/quiz', right: (qz.idx + 1) + ' / ' + qz.list.length });
     var pct = Math.round((qz.idx) / qz.list.length * 100);
-    var h = '<div class="quiz-card"><div class="quiz-prog"><i style="width:' + pct + '%"></i></div><span class="quiz-tag">' + esc(q.tag) + '</span><div class="quiz-q">' + q.q + '</div>';
+    var h = '<div class="quiz-card"><div class="quiz-prog"><i style="width:' + pct + '%"></i></div><span class="quiz-tag">' + esc(q.tag) + '</span>' + (q.reason ? '<span class="smart-reason">' + esc(q.reason) + '</span>' : '') + '<div class="quiz-q">' + q.q + '</div>';
     if (q.block) h += '<div class="quiz-block">' + esc(q.block) + '</div>';
     var letters = ['A', 'B', 'C', 'D'];
     q.opts.forEach(function (o, i) {
@@ -1594,31 +1654,79 @@
     var herbMode = qz.type === 'herb' || qz.type.indexOf('herbcat-') === 0;
     var msg = c === total ? '全对！这一组你已经拿下了。' : c >= total * 0.8 ? '很好，再巩固一下错题就圆满。' : c >= total * 0.6 ? (herbMode ? '基础不错，错题要回看药卡和类药辨析。' : '基础不错，错题要回看原文再理解。') : (herbMode ? '别急，先回到本草药卡，把性味、功效和禁忌再串一遍。' : '别急，先回到原文和方剂卡片，把这一组涉及的条文读一遍。');
     var h = '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">本组得分</div><div class="score">' + c + '<small> / ' + total + '</small></div><div class="msg">' + msg + '</div><div class="btns"><button class="btn" onclick="App.startQuiz(\'' + qz.type + '\')">再来一组</button><a class="btn ghost" href="#/quiz">返回练习</a></div></div>';
+    if (qz.type === 'smart') h += '<div class="card small muted" style="text-align:center">下一组会按最新作答重新排序：答错的优先，已掌握的降低频率。</div>';
     if (qz.type === 'wrong' && S.quiz.wrong.length === 0) h += '<div class="card small muted" style="text-align:center">错题本已清空，漂亮！</div>';
     return h;
   }
 
-  /* ---------- cloze ---------- */
-  function buildCloze() {
-    var cards = D.cloze.map(function (c) {
-      var a = ART[c.id];
-      return { id: c.id, hide: c.hide, hint: c.hint, text: a.text, blanked: a.text.replace(c.hide, '＿＿＿'), note: a.note || '' };
+  /* ---------- cloze：核心25 / 全部随机 / 有状态记忆 ---------- */
+  function makeClozeCard(a) {
+    var preset = null;
+    for (var i = 0; i < D.cloze.length; i++) { if (D.cloze[i].id === a.id) { preset = D.cloze[i]; break; } }
+    if (preset) return { id: a.id, hide: preset.hide, hint: preset.hint, text: a.text, blanked: a.text.replace(preset.hide, '＿＿＿'), note: a.note || '' };
+    var candidates = [];
+    a.fangs.forEach(function (name) { if (a.text.indexOf(name) >= 0) candidates.push({ hide: name, hint: '回忆本条所用方剂', score: 20 }); });
+    a.text.split(/[，。；：]/).forEach(function (part) {
+      var s = part.replace(/^[、\s]+|[、\s]+$/g, '');
+      if (s.length < 3 || s.length > 18 || /^(一作|音|下同)/.test(s)) return;
+      var score = 3 + Math.random() * 3;
+      if (/脉|主之|不可|当|宜/.test(s)) score += 4;
+      if (s.length >= 5 && s.length <= 13) score += 2;
+      candidates.push({ hide: s, hint: /脉/.test(s) ? '结合脉象与上下文补全原文' : '根据上下文补全关键词句', score: score });
     });
-    return { order: cards, idx: 0, revealed: false, finished: false };
+    if (!candidates.length) candidates.push({ hide: a.text.slice(0, Math.min(10, a.text.length)), hint: '根据上下文补全原文', score: 1 });
+    candidates.sort(function (x, y) { return y.score - x.score; });
+    var chosen = pick(candidates.slice(0, Math.min(3, candidates.length)));
+    return { id: a.id, hide: chosen.hide, hint: chosen.hint, text: a.text, blanked: a.text.replace(chosen.hide, '＿＿＿'), note: a.note || '' };
+  }
+  function buildCloze(mode) {
+    mode = mode || S.cloze.mode || 'memory';
+    var ids = [];
+    if (mode === 'default') {
+      ids = D.cloze.map(function (c) { return c.id; });
+    } else if (mode === 'random') {
+      ids = sample(D.articles, 10).map(function (a) { return a.id; });
+    } else {
+      var wrongIds = Object.keys(S.cloze.wrong).map(Number).filter(function (id) { return ART[id] && !S.cloze.known[id]; });
+      shuffle(wrongIds).sort(function (a, b) { return (S.cloze.wrong[b] || 0) - (S.cloze.wrong[a] || 0); }).forEach(function (id) { ids.push(id); });
+      var unseen = D.articles.filter(function (a) { return !S.cloze.known[a.id] && !S.cloze.wrong[a.id] && !S.cloze.seen[a.id]; }).map(function (a) { return a.id; });
+      var review = D.articles.filter(function (a) { return !S.cloze.known[a.id] && !S.cloze.wrong[a.id] && S.cloze.seen[a.id]; }).map(function (a) { return a.id; });
+      ids = ids.concat(sample(unseen, 10), sample(review, 10)).slice(0, 10);
+    }
+    return { mode: mode, order: ids.map(function (id) { return makeClozeCard(ART[id]); }), idx: 0, revealed: false, finished: false };
+  }
+  function clozeStats() {
+    var known = 0, wrong = 0, unseen = 0;
+    D.articles.forEach(function (a) {
+      if (S.cloze.known[a.id]) known++;
+      else if (S.cloze.wrong[a.id]) wrong++;
+      if (!S.cloze.seen[a.id]) unseen++;
+    });
+    return { known: known, wrong: wrong, unseen: unseen };
+  }
+  function clozeModeBar(cz) {
+    var desc = cz.mode === 'default' ? '保留原 25 张核心卡，固定顺序完整复习。' : cz.mode === 'random' ? '每轮从 398 条随机抽 10 张，不受记忆状态限制。' : '已会不再出现；没记住优先，未背过的随后补充。';
+    return '<div class="cloze-mode-panel"><div class="seg cloze-mode"><button class="' + (cz.mode === 'default' ? 'on' : '') + '" onclick="App.setClozeMode(\'default\')">核心 25</button><button class="' + (cz.mode === 'random' ? 'on' : '') + '" onclick="App.setClozeMode(\'random\')">随机</button><button class="' + (cz.mode === 'memory' ? 'on' : '') + '" onclick="App.setClozeMode(\'memory\')">记忆模式</button></div><div class="cloze-mode-desc">' + desc + '</div></div>';
   }
   function viewCloze() {
     if (!ui.cloze) ui.cloze = buildCloze();
-    var cz = ui.cloze;
-    renderTopbar('背诵卡', { back: '#/quiz', right: (Math.min(cz.idx + 1, cz.order.length)) + ' / ' + cz.order.length });
+    var cz = ui.cloze, stats = clozeStats();
+    renderTopbar('背诵卡', { back: '#/quiz', right: cz.order.length ? (Math.min(cz.idx + 1, cz.order.length)) + ' / ' + cz.order.length : '0 / 0' });
+    var bar = clozeModeBar(cz);
+    if (!cz.order.length) {
+      return bar + '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">记忆模式已清空</div><div class="score">' + stats.known + '<small> / 398</small></div><div class="msg">全部条文都已标记为“记住了”。可去随机模式复习，或重置背诵记忆重新开始。</div><div class="btns"><button class="btn" onclick="App.setClozeMode(\'random\')">随机复习</button><button class="btn ghost" onclick="App.resetClozeMemory()">重置记忆</button></div></div>';
+    }
     if (cz.finished) {
-      return '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">本轮背诵完成</div><div class="score">' + cz.order.length + '<small> 张</small></div><div class="msg">明日再来，按 1–2–4–7–15 天间隔复习。</div><div class="btns"><button class="btn" onclick="App.clozeRestart()">再背一轮</button><a class="btn ghost" href="#/quiz">返回练习</a></div></div>';
+      var msg = cz.mode === 'memory' ? '本轮完成。记住了的卡下一轮不再出现；没记住的会优先复习。' : cz.mode === 'random' ? '本轮随机 10 张完成；作答结果已同步到记忆模式。' : '核心 25 张完成；作答结果已同步到记忆模式。';
+      return bar + '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">本轮背诵完成</div><div class="score">' + cz.order.length + '<small> 张</small></div><div class="msg">' + msg + '</div><div class="btns"><button class="btn" onclick="App.clozeRestart()">' + (cz.mode === 'random' ? '再随机一组' : '再背一轮') + '</button><a class="btn ghost" href="#/quiz">返回练习</a></div></div>';
     }
     var c = cz.order[cz.idx];
-    var h = '';
-    h += '<div class="cloze-card" onclick="App.clozeReveal()"><div class="cn">第 ' + c.id + ' 条 · 补全原文</div><div class="ct">' + esc(cz.revealed ? c.text : c.blanked).replace(/＿＿＿/g, '<span class="blank">' + (cz.revealed ? esc(c.hide) : '　') + '</span>') + '</div>' +
+    var stateText = S.cloze.wrong[c.id] ? '待巩固 · 未记住 ' + S.cloze.wrong[c.id] + ' 次' : S.cloze.known[c.id] ? '已会 · 随机回访' : S.cloze.seen[c.id] ? '已见过 · 待确认' : '未背过';
+    var h = bar;
+    h += '<div class="cloze-card" onclick="App.clozeReveal()"><div class="cn">第 ' + c.id + ' 条 · 补全原文<span class="cloze-state">' + esc(stateText) + '</span></div><div class="ct">' + esc(cz.revealed ? c.text : c.blanked).replace(/＿＿＿/g, '<span class="blank">' + (cz.revealed ? esc(c.hide) : '　') + '</span>') + '</div>' +
       (cz.revealed ? '<div class="ans">' + esc(c.hide) + '</div>' : '<div class="hint">' + esc(c.hint) + '　·　点卡片显示答案</div>') + '</div>';
     if (!cz.revealed) h += '<button class="btn block" onclick="App.clozeReveal()">显示答案</button>';
-    else h += '<div class="row"><button class="btn ghost grow" onclick="App.clozeNext(false)">没记住</button><button class="btn grow" onclick="App.clozeNext(true)">记住了 · 下一张</button></div>';
+    else h += '<div class="row"><button class="btn ghost grow" onclick="App.clozeNext(false)">没记住 · 优先复习</button><button class="btn grow" onclick="App.clozeNext(true)">记住了 · 不再常出</button></div>';
     if (cz.revealed) h += huInline(c.id, 100);
     h += '<div class="card small muted" style="margin-top:12px;text-align:center">' + (cz.revealed && c.note ? '导读：' + esc(c.note) : '提示：' + esc(c.hint) + '　·　点卡片显示答案') + '</div>';
     return h;
@@ -1741,6 +1849,8 @@
     }
     var parts = path.split('/').filter(function (x) { return x !== ''; });
     var root = parts[0] || 'home';
+    /* 每次从其他页面重新进入背诵卡，按最新已会/错误状态开新一轮，避免旧队列残留。 */
+    if (root === 'quiz' && parts[1] === 'cloze' && !/^#\/?quiz\/cloze(?:$|\?)/.test(lastRenderedHash)) ui.cloze = null;
     var html = '', tab = root, meridianView = null;
     var keepScroll = false;
 
@@ -2027,8 +2137,14 @@
       var q = qz.list[qz.idx];
       var ok = i === q.a;
       var a = record(); a.quiz = (a.quiz || 0) + 1;
+      var qaid = q.art || questionArticle(q);
+      if (qaid) {
+        var ast = S.quiz.articleStats[qaid] || { total: 0, correct: 0, wrong: 0 };
+        ast.total++; if (ok) ast.correct++; else ast.wrong++; ast.last = todayStr();
+        S.quiz.articleStats[qaid] = ast;
+      }
       S.quiz.total++; if (ok) { S.quiz.correct++; qz.correctCount++; }
-      if (ok) { if (qz.type === 'wrong') removeWrong(q.key); }
+      if (ok) { if (qz.type === 'wrong' || qz.type === 'smart') removeWrong(q.key); }
       else addWrong(q);
       save();
       rerenderInPlace();
@@ -2049,21 +2165,41 @@
       if (window.confirm('确定清空错题本吗？')) { S.quiz.wrong = []; save(); render(); }
     },
     clozeReveal: function () {
-      var cz = ui.cloze; if (!cz || cz.finished || cz.revealed) return;
+      var cz = ui.cloze; if (!cz || cz.finished || cz.revealed || !cz.order[cz.idx]) return;
       cz.revealed = true;
+      var id = cz.order[cz.idx].id;
+      S.cloze.seen[id] = (S.cloze.seen[id] || 0) + 1;
+      S.cloze.last[id] = todayStr();
       var a = record(); a.cloze = (a.cloze || 0) + 1;
       S.cloze.total = (S.cloze.total || 0) + 1;
       save();
       document.getElementById('view').innerHTML = viewCloze();
     },
     clozeNext: function (known) {
-      var cz = ui.cloze; if (!cz) return;
+      var cz = ui.cloze; if (!cz || !cz.revealed || !cz.order[cz.idx]) return;
+      var id = cz.order[cz.idx].id;
+      S.cloze.reviews[id] = (S.cloze.reviews[id] || 0) + 1;
+      S.cloze.last[id] = todayStr();
+      if (known) { S.cloze.known[id] = 1; delete S.cloze.wrong[id]; }
+      else { delete S.cloze.known[id]; S.cloze.wrong[id] = (S.cloze.wrong[id] || 0) + 1; }
+      save();
       cz.idx++; cz.revealed = false;
       if (cz.idx >= cz.order.length) cz.finished = true;
       document.getElementById('view').innerHTML = viewCloze();
       window.scrollTo(0, 0);
     },
-    clozeRestart: function () { ui.cloze = buildCloze(); document.getElementById('view').innerHTML = viewCloze(); window.scrollTo(0, 0); },
+    clozeRestart: function () { ui.cloze = buildCloze(S.cloze.mode); document.getElementById('view').innerHTML = viewCloze(); window.scrollTo(0, 0); },
+    setClozeMode: function (mode) {
+      if (['default', 'random', 'memory'].indexOf(mode) < 0) return;
+      S.cloze.mode = mode; ui.cloze = buildCloze(mode); save();
+      document.getElementById('view').innerHTML = viewCloze(); window.scrollTo(0, 0);
+    },
+    resetClozeMemory: function () {
+      if (!window.confirm('确定重置背诵记忆吗？已会、错误和背诵次数会清空，其他学习记录不受影响。')) return;
+      ['known', 'wrong', 'seen', 'reviews', 'last'].forEach(function (k) { S.cloze[k] = {}; });
+      S.cloze.mode = 'memory'; ui.cloze = buildCloze('memory'); save();
+      document.getElementById('view').innerHTML = viewCloze(); window.scrollTo(0, 0);
+    },
     setStart: function (v) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(v)) return;
       S.start = v; save(); toast('开始日期已更新'); render();
