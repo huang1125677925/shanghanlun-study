@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">伤寒论修习</string>
+    <string name="widget_description">随机显示《伤寒论》条文，点击读全文，也可以随时换一条。</string>
 </resources>

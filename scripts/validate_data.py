@@ -43,6 +43,18 @@ for path in [WWW / 'data.js', ANDROID / 'data.js']:
         assert len(canonical) == len(set(canonical)), f'duplicate canonical herb in {f["name"]}'
     print(f'{path.relative_to(ROOT)}: OK')
 
+# --- 原生桌面小组件轻量数据 ---
+widget_path = ROOT / 'android/assets/widget_articles.json'
+widget = json.loads(widget_path.read_text(encoding='utf-8'))
+assert widget['version'] == 1 and len(widget['articles']) == 398
+for index, item in enumerate(widget['articles']):
+    article = data['articles'][index]
+    assert item['id'] == article['id'] == index + 1
+    assert item['text'] == article['text']
+    assert item['section'] == data['sections'][article['sec']]['short']
+    assert item['formulas'] == ' · '.join(article['fangs'])
+print(f'{widget_path.relative_to(ROOT)}: OK (398 widget articles)')
+
 # --- 经络穴位 jingluo_data.js ---
 jpath = WWW / 'jingluo_data.js'
 J = load_js_object(jpath, r'window\.JINGLUO')

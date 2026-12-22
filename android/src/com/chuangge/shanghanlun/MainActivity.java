@@ -64,7 +64,26 @@ public class MainActivity extends Activity {
         web.setWebChromeClient(new WebChromeClient());
 
         setContentView(web);
-        web.loadUrl("file:///android_asset/www/index.html");
+        int articleId = articleId(getIntent());
+        String start = "file:///android_asset/www/index.html";
+        if (articleId > 0) start += "#/read/" + articleId;
+        web.loadUrl(start);
+    }
+
+    private static int articleId(Intent intent) {
+        if (intent == null) return -1;
+        int id = intent.getIntExtra(ArticleWidgetProvider.EXTRA_ARTICLE_ID, -1);
+        return id >= 1 && id <= 398 ? id : -1;
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        int id = articleId(intent);
+        if (web != null && id > 0) {
+            web.evaluateJavascript("location.hash='#/read/" + id + "'", null);
+        }
     }
 
     private boolean handleUrl(Uri uri) {

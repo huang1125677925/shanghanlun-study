@@ -27,6 +27,7 @@ python3 build/build_jingluo.py
 python3 build/build_jingluo_model.py
 python3 build/build_pulse.py
 python3 build/build_article_study.py
+python3 build/build_widget_data.py
 if command -v node >/dev/null 2>&1; then
   node --check app/www/app.js
   node --check app/www/article_study.js
@@ -50,7 +51,7 @@ mkdir -p "$WORK/gen" "$WORK/classes" "$WORK/dex" "$DIST"
 
 "$JAVAC" -encoding UTF-8 -source 1.8 -target 1.8 \
   -classpath "$AJ" -d "$WORK/classes" \
-  android/src/com/chuangge/shanghanlun/MainActivity.java \
+  android/src/com/chuangge/shanghanlun/*.java \
   "$WORK/gen/com/chuangge/shanghanlun/R.java"
 "$JAR" cf "$WORK/classes.jar" -C "$WORK/classes" .
 "$BT/d8" --lib "$AJ" --output "$WORK/dex" "$WORK/classes.jar"
