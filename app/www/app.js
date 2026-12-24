@@ -569,6 +569,11 @@
       }
       h += '</div>';
     }
+    /* 学习状态紧跟条文，一行三段，少占空间；在学 / 已掌握计入今日学习与打卡 */
+    h += '<div class="art-learn-inline" role="group" aria-label="学习状态"><span class="ali-label">学习状态</span><div class="seg">' +
+      [0, 1, 2].map(function (v) {
+        return '<button class="' + (stt === v ? 'on' : '') + '" onclick="App.setLearn(' + id + ',' + v + ')">' + ['未学', '在学', '已掌握'][v] + '</button>';
+      }).join('') + '</div><span class="ali-tip">计入打卡</span></div>';
     h += '</div>';
 
     h += ArticleStudy.therapyCard(id);
@@ -581,11 +586,6 @@
     if (a.note) {
       h += '<div class="note-card"><div class="label">初学者导读</div><p>' + esc(a.note) + '</p></div>';
     }
-
-    h += '<div class="card"><div class="card-title">学习状态</div><div class="seg">' +
-      [0, 1, 2].map(function (v) {
-        return '<button class="' + (stt === v ? 'on' : '') + '" onclick="App.setLearn(' + id + ',' + v + ')">' + ['未学', '在学', '已掌握'][v] + '</button>';
-      }).join('') + '</div><div class="small muted" style="margin-top:8px">设为「在学 / 已掌握」会计入今日学习与打卡。</div></div>';
 
     h += '<div class="card"><div class="card-title">我的笔记</div><textarea class="note-area" id="note-' + id + '" placeholder="写下你的理解、疑问或联想…（自动保存）" oninput="App.saveNote(' + id + ', this.value)">' + esc(S.notes[id] || '') + '</textarea></div>';
 
@@ -1840,7 +1840,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.11.0 · 背诵卡已学池版<br>背诵卡出题规则调整：核心、随机、记忆三种模式现在都只从「已学（在学 / 已掌握）」的条文里抽题，未学条文一律不纳入，避免还没读过的内容提前考你。还没标记任何条文时会显示空状态并引导先去读原文；把条文标成在学或已掌握后，下一轮即自动进入背诵池（记忆模式优先错题，其次新背，再复习已见过）。练习页背诵卡统计同步改为只数已学池：已会 / 待巩固 / 待背。<br>保留 v5.10 思维导图方证「+」展开全部相关条文、全屏模式与画布拖动/双指缩放，及 v5.9 导图分类、v5.8 桌面小组件、v5.7 智能测验等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.12.0 · 条文页紧凑版<br>条文详情页排版优化：学习状态（未学 / 在学 / 已掌握）从页底独立大卡移到条文正下方，压缩成一行三段按钮，读完原文随手即可标记，右侧小字提示「计入打卡」，不再占整屏。治法总结卡片同步紧凑化：主治 / 兼涉治法徽标并入标题行（去掉单独一行），缩小卡片留白与行距，信息更集中。原页底「学习状态」大卡已移除。<br>保留 v5.11 背诵卡只从已学条文出题、v5.10 思维导图方证「+」展开全部相关条文与全屏手势、v5.9 导图分类、v5.8 桌面小组件、v5.7 智能测验等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 

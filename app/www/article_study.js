@@ -40,8 +40,7 @@
   }
   function therapyCard(id) {
     var t = therapyOf(id), primary = t.primary, others = t.categories.filter(function (x) { return x !== primary; });
-    var h = '<section class="therapy-card" aria-label="治法总结"><div class="therapy-head"><span class="therapy-seal" style="--tc:' + therapyDef(primary).color + '">治</span><b>治法总结</b><span class="therapy-primary-name">' + esc(therapyDef(primary).name) + '</span><a href="#/read" onclick="App.openTherapy(\'' + primary + '\')">同类条文 ›</a></div>';
-    h += '<div class="therapy-methods">主治法 ' + therapyBadge(primary, true) + (others.length ? '<span>兼涉</span>' + others.map(function (x) { return therapyBadge(x, false); }).join('') : '') + '</div>';
+    var h = '<section class="therapy-card" aria-label="治法总结"><div class="therapy-head"><span class="therapy-seal" style="--tc:' + therapyDef(primary).color + '">治</span><b>治法总结</b><span class="therapy-methods">主治法 ' + therapyBadge(primary, true) + (others.length ? '<span class="tm-also">兼涉</span>' + others.map(function (x) { return therapyBadge(x, false); }).join('') : '') + '</span><a href="#/read" onclick="App.openTherapy(\'' + primary + '\')">同类 ›</a></div>';
     h += '<p class="therapy-summary">' + esc(t.summary) + '</p><div class="therapy-basis">' + esc(t.basis) + ' · 非原注引文</div></section>';
     return h;
   }
