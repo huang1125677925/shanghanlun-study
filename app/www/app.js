@@ -421,7 +421,7 @@
 
     h += '<div class="card"><div class="card-title">今日修习 <span class="small muted" style="font-weight:400;margin-left:auto">' + todayStr() + '</span></div>';
     h += '<div class="task ' + (learnDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">' + learnTitle + '</div><div class="t-sub">' + esc(learnSub) + '</div></div><button class="btn sm" onclick="' + learnAct + '">' + (learnDone ? '再看' : learnBtn) + '</button></div>';
-    h += '<div class="task ' + (clozeDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">背诵卡 · 3 张</div><div class="t-sub">六经提纲与核心原文挖空（今日 ' + Math.min(a.cloze || 0, 3) + '/3）</div></div><a class="btn sm ghost" href="#/quiz/cloze">去背诵</a></div>';
+    h += '<div class="task ' + (clozeDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">背诵卡 · 3 张</div><div class="t-sub">已学条文挖空复习（今日 ' + Math.min(a.cloze || 0, 3) + '/3）</div></div><a class="btn sm ghost" href="#/quiz/cloze">去背诵</a></div>';
     h += '<div class="task ' + (quizDone ? 'done' : '') + '"><span class="dot">✓</span><div class="grow"><div class="t-title">智能测验 · 10 题</div><div class="t-sub">错题、未学与未掌握优先（今日 ' + Math.min(a.quiz || 0, 10) + '/10）</div></div><button class="btn sm" onclick="App.startQuiz(\'smart\')">' + (quizDone ? '再练' : '去测验') + '</button></div>';
     h += '</div>';
 
@@ -1162,7 +1162,7 @@
       '<li><b>读原文做标注</b>　在条文页左滑看下一条、右滑回上一条；每读完一条，在页底标「在学 / 已掌握」，写一句自己的理解或疑问。</li>' +
       '<li><b>按类型、治法与脉络读条文</b>　「原文」页可切换六经篇章 / 条文类型 / 治法分类；治法按汗、吐、下、和、温、清、消、补及利水、固涩、针灸外治、治禁调护等整理，一条可兼涉多法。详情页显示主治法、兼涉治法和简明总结；总纲、传变或预后条文未给出治法时明确标注，不强行套方。点「演进脉络」查看主题链和完整时间线。条文里的下划线重点词可点按查看词义、语境与公开出处。原文列表会记住上次看到的条目、滚动位置和筛选条件：切到其他页面再回来，或重启应用后进入原文页，会自动回到上次阅读的位置继续往下读。</li>' +
       '<li><b>三维条文解读</b>　有方名的条文可依次切换胡希恕、刘渡舟和方药解读；方药页说明选方理由、主要药物与本条症状的对应、方义节选和禁忌。卡片横滑不会触发条文翻页，点药返回仍保留当前页。</li>' +
-      '<li><b>记忆背诵与智能测验</b>　背诵卡可选核心 25、全部 398 随机和记忆模式；记忆模式已会不再出，没记住按次数优先，未背内容随后补充。智能测验优先错题、未学和未掌握条文，联动背诵记录，已掌握内容降频；每题显示出题原因，作答后重新调整下一组。</li>' +
+      '<li><b>记忆背诵与智能测验</b>　背诵卡只从已学（在学 / 已掌握）条文出题，未学条文不纳入，可选核心、随机和记忆模式；记忆模式已会不再出，没记住按次数优先，未背内容随后补充。智能测验优先错题、未学和未掌握条文，联动背诵记录，已掌握内容降频；每题显示出题原因，作答后重新调整下一组。</li>' +
       '<li><b>跨页后返回来源</b>　从方卡、对比页、测验或经络进入其他详情后，点左上角返回或手机系统返回键，会回到实际来源页，并保留筛选、对比选择、答题进度与滚动位置；直接打开深层链接时才回模块首页。</li>' +
       '<li><b>用方剂卡片串类方</b>　点原文中的方名进入方剂页，再点“与其他方剂对比”：任选两方，对照共有药、独有药、剂量炮制、功效主证、煎服法和关联原文。</li>' +
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
@@ -1622,7 +1622,7 @@
     h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">方剂专练</div><div class="small muted">给你方名选药味、给药味选方名 </div></div><button class="btn" onclick="App.startQuiz(\'fang\')">开始</button></div></div>';
     h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">中药学专练</div><div class="small muted">性味归经、功效识别、分类、类药辨析与安全禁忌</div></div><button class="btn" onclick="App.startQuiz(\'herb\')">开始</button></div><div style="margin-top:9px"><a class="small muted" href="#/herb">先进入本草课程 ›</a></div></div>';
     var cs = clozeStats();
-    h += '<div class="card"><div class="card-title">背诵卡</div><div class="small muted" style="margin-bottom:6px">核心 25 / 全部随机 / 记忆模式；记忆模式已会不出，错题与未背优先。</div><div class="cloze-hub-stats"><span>已会 <b>' + cs.known + '</b></span><span>待巩固 <b>' + cs.wrong + '</b></span><span>未背 <b>' + cs.unseen + '</b></span></div><a class="btn block ghost" href="#/quiz/cloze">打开背诵卡</a></div>';
+    h += '<div class="card"><div class="card-title">背诵卡</div><div class="small muted" style="margin-bottom:6px">只从已学（在学 / 已掌握）条文出题，未学暂不纳入；记忆模式已会不出，错题与未背优先。</div><div class="cloze-hub-stats"><span>已会 <b>' + cs.known + '</b></span><span>待巩固 <b>' + cs.wrong + '</b></span><span>待背 <b>' + cs.unseen + '</b></span></div><a class="btn block ghost" href="#/quiz/cloze">打开背诵卡</a></div>';
     h += '<div class="card"><div class="row"><div class="grow"><div class="card-title" style="margin-bottom:3px">错题本（' + S.quiz.wrong.length + '）</div><div class="small muted">答错的题自动收录；在错题本里答对一次即移出。</div></div><button class="btn' + (S.quiz.wrong.length ? '' : ' ghost') + '" onclick="App.startQuiz(\'wrong\')">重做错题</button></div>' + (S.quiz.wrong.length ? '<div style="margin-top:10px"><button class="btn sm ghost" onclick="App.clearWrong()">清空错题本</button></div>' : '') + '</div>';
     return h;
   }
@@ -1685,18 +1685,24 @@
     var chosen = pick(candidates.slice(0, Math.min(3, candidates.length)));
     return { id: a.id, hide: chosen.hide, hint: chosen.hint, text: a.text, blanked: a.text.replace(chosen.hide, '＿＿＿'), note: a.note || '' };
   }
+  function learnedArticleIds() {
+    return D.articles.filter(function (a) { return (S.learn[a.id] || 0) > 0; }).map(function (a) { return a.id; });
+  }
   function buildCloze(mode) {
     mode = mode || S.cloze.mode || 'memory';
+    // 背诵卡只复习已学过的条文（在学 / 已掌握），未学条文一律不进卡池
+    var learned = {};
+    learnedArticleIds().forEach(function (id) { learned[id] = 1; });
     var ids = [];
     if (mode === 'default') {
-      ids = D.cloze.map(function (c) { return c.id; });
+      ids = D.cloze.map(function (c) { return c.id; }).filter(function (id) { return learned[id]; });
     } else if (mode === 'random') {
-      ids = sample(D.articles, 10).map(function (a) { return a.id; });
+      ids = sample(D.articles.filter(function (a) { return learned[a.id]; }), 10).map(function (a) { return a.id; });
     } else {
-      var wrongIds = Object.keys(S.cloze.wrong).map(Number).filter(function (id) { return ART[id] && !S.cloze.known[id]; });
+      var wrongIds = Object.keys(S.cloze.wrong).map(Number).filter(function (id) { return ART[id] && learned[id] && !S.cloze.known[id]; });
       shuffle(wrongIds).sort(function (a, b) { return (S.cloze.wrong[b] || 0) - (S.cloze.wrong[a] || 0); }).forEach(function (id) { ids.push(id); });
-      var unseen = D.articles.filter(function (a) { return !S.cloze.known[a.id] && !S.cloze.wrong[a.id] && !S.cloze.seen[a.id]; }).map(function (a) { return a.id; });
-      var review = D.articles.filter(function (a) { return !S.cloze.known[a.id] && !S.cloze.wrong[a.id] && S.cloze.seen[a.id]; }).map(function (a) { return a.id; });
+      var unseen = D.articles.filter(function (a) { return learned[a.id] && !S.cloze.known[a.id] && !S.cloze.wrong[a.id] && !S.cloze.seen[a.id]; }).map(function (a) { return a.id; });
+      var review = D.articles.filter(function (a) { return learned[a.id] && !S.cloze.known[a.id] && !S.cloze.wrong[a.id] && S.cloze.seen[a.id]; }).map(function (a) { return a.id; });
       ids = ids.concat(sample(unseen, 10), sample(review, 10)).slice(0, 10);
     }
     return { mode: mode, order: ids.map(function (id) { return makeClozeCard(ART[id]); }), idx: 0, revealed: false, finished: false };
@@ -1704,6 +1710,7 @@
   function clozeStats() {
     var known = 0, wrong = 0, unseen = 0;
     D.articles.forEach(function (a) {
+      if (!(S.learn[a.id] || 0)) return;
       if (S.cloze.known[a.id]) known++;
       else if (S.cloze.wrong[a.id]) wrong++;
       if (!S.cloze.seen[a.id]) unseen++;
@@ -1711,7 +1718,7 @@
     return { known: known, wrong: wrong, unseen: unseen };
   }
   function clozeModeBar(cz) {
-    var desc = cz.mode === 'default' ? '保留原 25 张核心卡，固定顺序完整复习。' : cz.mode === 'random' ? '每轮从 398 条随机抽 10 张，不受记忆状态限制。' : '已会不再出现；没记住优先，未背过的随后补充。';
+    var desc = cz.mode === 'default' ? '从已学条目中取核心卡，固定顺序完整复习；未学不出。' : cz.mode === 'random' ? '每轮从已学（在学 / 已掌握）条文随机抽 10 张，未学不出。' : '只背已学条文：已会不再出现，没记住优先，未背过的随后补充。';
     return '<div class="cloze-mode-panel"><div class="seg cloze-mode"><button class="' + (cz.mode === 'default' ? 'on' : '') + '" onclick="App.setClozeMode(\'default\')">核心 25</button><button class="' + (cz.mode === 'random' ? 'on' : '') + '" onclick="App.setClozeMode(\'random\')">随机</button><button class="' + (cz.mode === 'memory' ? 'on' : '') + '" onclick="App.setClozeMode(\'memory\')">记忆模式</button></div><div class="cloze-mode-desc">' + desc + '</div></div>';
   }
   function viewCloze() {
@@ -1720,10 +1727,19 @@
     renderTopbar('背诵卡', { back: '#/quiz', right: cz.order.length ? (Math.min(cz.idx + 1, cz.order.length)) + ' / ' + cz.order.length : '0 / 0' });
     var bar = clozeModeBar(cz);
     if (!cz.order.length) {
-      return bar + '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">记忆模式已清空</div><div class="score">' + stats.known + '<small> / 398</small></div><div class="msg">全部条文都已标记为“记住了”。可去随机模式复习，或重置背诵记忆重新开始。</div><div class="btns"><button class="btn" onclick="App.setClozeMode(\'random\')">随机复习</button><button class="btn ghost" onclick="App.resetClozeMemory()">重置记忆</button></div></div>';
+      var pool = learnedArticleIds().length;
+      var emptyMsg, emptyTitle = '已学池已背完', emptyScore = stats.known + '<small> / ' + pool + '</small>';
+      if (!pool) {
+        emptyTitle = '还没有可复习的条文';
+        emptyScore = '0<small> 张</small>';
+        emptyMsg = '背诵卡只复习已学过的条文（在学 / 已掌握），未学条文暂不纳入。请先到「原文」把条文标记为在学或已掌握，再回来背诵。';
+        return bar + '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">' + emptyTitle + '</div><div class="score">' + emptyScore + '</div><div class="msg">' + emptyMsg + '</div><div class="btns"><a class="btn" href="#/read">去读原文</a></div></div>';
+      }
+      emptyMsg = '已学条目的背诵卡都标记为“记住了”。可换随机模式复习已学内容，或重置背诵记忆重新开始。';
+      return bar + '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">' + emptyTitle + '</div><div class="score">' + emptyScore + '</div><div class="msg">' + emptyMsg + '</div><div class="btns"><button class="btn" onclick="App.setClozeMode(\'random\')">随机复习</button><button class="btn ghost" onclick="App.resetClozeMemory()">重置记忆</button></div></div>';
     }
     if (cz.finished) {
-      var msg = cz.mode === 'memory' ? '本轮完成。记住了的卡下一轮不再出现；没记住的会优先复习。' : cz.mode === 'random' ? '本轮随机 10 张完成；作答结果已同步到记忆模式。' : '核心 25 张完成；作答结果已同步到记忆模式。';
+      var msg = cz.mode === 'memory' ? '本轮完成。记住了的卡下一轮不再出现；没记住的会优先复习。' : cz.mode === 'random' ? '本轮已学池随机 ' + cz.order.length + ' 张完成；作答结果已同步到记忆模式。' : '本轮核心卡完成；作答结果已同步到记忆模式。';
       return bar + '<div class="card quiz-result"><div class="small muted" style="letter-spacing:.1em">本轮背诵完成</div><div class="score">' + cz.order.length + '<small> 张</small></div><div class="msg">' + msg + '</div><div class="btns"><button class="btn" onclick="App.clozeRestart()">' + (cz.mode === 'random' ? '再随机一组' : '再背一轮') + '</button><a class="btn ghost" href="#/quiz">返回练习</a></div></div>';
     }
     var c = cz.order[cz.idx];
@@ -1824,7 +1840,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.10.0 · 导图条例展开与全屏手势版<br>思维导图横向脑图新增：每个方证节点右侧「+」可直接展开全部相关条文（本证核心条文 + 互参 + 同方在全书的其余条文，如小柴胡汤证 9 + 11 = 20 条），条文节点显示条号与原文摘要，点击在下方查看全文、切换学习状态或跳原文详情。<br>导图新增全屏模式：点「全屏」隐藏顶栏与底栏，画布铺满整屏，适合手机竖屏完整浏览与专心读方证；点「退出全屏」恢复。画布支持单指拖动平移（带惯性滑动）、双指捏合缩放，轻触节点仍按点击选中，不再误触。<br>树状导图同方条文区同步增加「同方其他条文」与一键展开；保留 v5.9 六经方证思维导图 281 节点、v5.8 桌面三尺寸随机条文小组件、v5.7 记忆背诵与智能测验、v5.6 治法分类。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.11.0 · 背诵卡已学池版<br>背诵卡出题规则调整：核心、随机、记忆三种模式现在都只从「已学（在学 / 已掌握）」的条文里抽题，未学条文一律不纳入，避免还没读过的内容提前考你。还没标记任何条文时会显示空状态并引导先去读原文；把条文标成在学或已掌握后，下一轮即自动进入背诵池（记忆模式优先错题，其次新背，再复习已见过）。练习页背诵卡统计同步改为只数已学池：已会 / 待巩固 / 待背。<br>保留 v5.10 思维导图方证「+」展开全部相关条文、全屏模式与画布拖动/双指缩放，及 v5.9 导图分类、v5.8 桌面小组件、v5.7 智能测验等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
