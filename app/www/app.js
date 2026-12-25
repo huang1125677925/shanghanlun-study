@@ -850,6 +850,8 @@
 
     if (f.prep) h += '<div class="card"><div class="card-title">煎服法与方后注</div><div class="prep">' + esc(f.prep) + '</div></div>';
 
+    if (window.ArticleStudy && ArticleStudy.clinicalEvidenceFormulaCard) h += ArticleStudy.clinicalEvidenceFormulaCard(f, false);
+
     h += '<div class="card"><div class="card-title">原文（' + f.arts.length + ' 条）</div>';
     var shown = f.arts.length > 8 ? f.arts.slice(0, 8) : f.arts;
     var rest = f.arts.length > 8 ? f.arts.slice(8) : [];
@@ -1840,7 +1842,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.12.0 · 条文页紧凑版<br>条文详情页排版优化：学习状态（未学 / 在学 / 已掌握）从页底独立大卡移到条文正下方，压缩成一行三段按钮，读完原文随手即可标记，右侧小字提示「计入打卡」，不再占整屏。治法总结卡片同步紧凑化：主治 / 兼涉治法徽标并入标题行（去掉单独一行），缩小卡片留白与行距，信息更集中。原页底「学习状态」大卡已移除。<br>保留 v5.11 背诵卡只从已学条文出题、v5.10 思维导图方证「+」展开全部相关条文与全屏手势、v5.9 导图分类、v5.8 桌面小组件、v5.7 智能测验等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.13.0 · 经方临床证据版<br>新增核心经方现代临床证据地图：初筛36方，反向核验后保留23方、25条代表性研究。条文解读新增「现代研究」第四页，方药页可一键跳转；方剂详情在煎服法后同步显示研究人群、样本量、效应值、局限与原始来源。默认折叠研究详情，展开后可追溯证据；阴性结果、低质量证据及附子、麻黄、吴茱萸等安全提示一并保留。总有效率不等于治愈率，传统方证不机械换算成现代病名。<br>保留 v5.12 学习状态上移与治法总结紧凑排版、v5.11 背诵卡只从已学条文出题、v5.10 思维导图方证展开与全屏手势等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 

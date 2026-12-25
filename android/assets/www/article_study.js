@@ -85,8 +85,45 @@
   }
   function closeTerm() { var el = document.getElementById('term-sheet'); if (el && el.parentNode) el.parentNode.removeChild(el); }
   function formulaId(name) {
-    for (var i = 0; i < DATA.formulas.length; i++) if (DATA.formulas[i].name === name) return i;
+    for (var i = 0; i < DATA.formulas.length; i++) if (DATA.formulas[i].name === name) return DATA.formulas[i].id;
     return -1;
+  }
+  function evidenceLevelClass(level) {
+    if (level === '证据不足' || level === '获益不明确') return 'insufficient';
+    if (level === '有限信号' || level === '结果不一致') return 'mixed';
+    return 'low';
+  }
+  function clinicalStudyHtml(s) {
+    return '<article class="ce-study"><div class="ce-study-type">' + esc(s.type) + '</div><b class="ce-study-title">' + esc(s.title) + '</b>' +
+      '<dl><div><dt>样本</dt><dd>' + esc(s.sample) + '</dd></div><div><dt>结果</dt><dd>' + esc(s.result) + '</dd></div><div><dt>局限</dt><dd>' + esc(s.limitation) + '</dd></div></dl>' +
+      '<a class="ce-source" href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.citation) + ' ↗</a></article>';
+  }
+  function clinicalEvidenceFormulaCard(formula, compact) {
+    if (!formula) return '';
+    var ev = window.clinicalEvidenceForFormula ? clinicalEvidenceForFormula(formula) : null;
+    var meta = window.CLINICAL_EVIDENCE_META || { reviewedAt: '2026-12-25', formulaCount: 23 };
+    var h = '<section class="clinical-evidence-card' + (compact ? ' compact' : '') + '" aria-label="' + esc(formula.name) + '现代临床证据">';
+    if (!ev) {
+      h += '<div class="ce-head"><span class="ce-seal">研</span><div><b>现代临床研究</b><small>首批 ' + meta.formulaCount + ' 方证据地图</small></div><span class="ce-level insufficient">待续补</span></div><p class="ce-empty">本方尚未纳入本轮证据库，未以相似方、动物实验或传统方证代填临床疗效。</p></section>';
+      return h;
+    }
+    h += '<div class="ce-head"><span class="ce-seal">研</span><div><b>' + esc(formula.name) + ' · 现代研究</b><small>检索核对截至 ' + esc(meta.reviewedAt) + '</small></div><span class="ce-level ' + evidenceLevelClass(ev.level) + '">' + esc(ev.level) + '</span></div>';
+    h += '<div class="ce-tags">' + ev.tags.map(function (t) { return '<span>' + esc(t) + '</span>'; }).join('') + '</div><p class="ce-summary">' + esc(ev.summary) + '</p>';
+    if (!compact) h += '<p class="ce-application"><b>研究方向</b>' + esc(ev.application) + '</p>';
+    h += '<details class="ce-details"><summary>查看 ' + ev.studies.length + ' 条代表性研究与有效性数据</summary><div class="ce-studies">' + ev.studies.map(clinicalStudyHtml).join('') + '</div></details>';
+    h += '<div class="ce-note">研究方向 ≠ 推荐适应证。以上为代表性文献而非完整指南；传统方证不能直接换算成现代病名，不据此自行选方、停药或替换标准治疗。</div></section>';
+    return h;
+  }
+  function clinicalEvidenceArticleCard(id) {
+    var a = art(id); if (!a || !a.fangs.length) return '';
+    var formulas = a.fangs.map(function (name) { var fid = formulaId(name); return fid >= 0 ? DATA.formulas[fid] : null; }).filter(Boolean);
+    var covered = formulas.filter(function (f) { return clinicalEvidenceForFormula(f); });
+    if (!covered.length) return '';
+    var h = '<div class="hu-card evidence-card"><div class="hu-head"><span class="hu-avatar evidence">研</span><div class="hu-person"><div class="hu-title">现代临床研究</div><div class="hu-sub">应用方向 · 有效性数据 · 证据局限</div></div><span class="hu-tag">首批23方</span></div><div class="ce-intro">先看研究人群与对照，再看效应值；“总有效率”不等于治愈率，证据等级低时不作确定性结论。</div>';
+    covered.forEach(function (f) { h += clinicalEvidenceFormulaCard(f, false); });
+    if (covered.length < formulas.length) h += '<div class="ce-remaining">本条其余 ' + (formulas.length - covered.length) + ' 方暂未纳入本轮证据库。</div>';
+    h += '</div>';
+    return h;
   }
   function formulaMedicineCard(id) {
     var item = AS.formulaMedicine && AS.formulaMedicine[String(id)];
@@ -112,6 +149,8 @@
         h += '<div class="fm-no-note">本方暂无足够的公开方解节选；以上仅据本条方证与应用内本草资料作学习归纳，不冒充名家原注。</div>';
       }
       if (f.caution) h += '<div class="fm-caution"><b>本条禁忌 / 注意</b><span>' + esc(f.caution) + '</span></div>';
+      var evidence = fid >= 0 ? clinicalEvidenceForFormula(fid) : null;
+      if (evidence) h += '<button type="button" class="fm-evidence-link" data-clinical-slide="3"><span>现代研究</span><b>' + esc(evidence.level) + ' · ' + evidence.studies.length + ' 条代表性文献</b><i>查看 ›</i></button>';
       h += '</section>';
     });
     h += '<div class="fm-disclaimer">药症对应是学习线索，不是单味药治病清单；全方功效不等于单味药功效简单相加，不据此自行选方用药。</div></div>';
@@ -120,11 +159,14 @@
   var carouselNames = ['胡希恕', '刘渡舟'], carouselArticle = 0, carouselPositions = {};
   function commentaryCard(id, hu) {
     if (!hu) return '';
-    var l = AS.liu[String(id)], medicine = formulaMedicineCard(id);
+    var l = AS.liu[String(id)], medicine = formulaMedicineCard(id), evidence = clinicalEvidenceArticleCard(id);
     carouselArticle = id;
-    carouselNames = medicine ? ['胡希恕', '刘渡舟', '方药解读'] : ['胡希恕', '刘渡舟'];
+    carouselNames = ['胡希恕', '刘渡舟'];
+    if (medicine) carouselNames.push('方药解读');
+    if (evidence) carouselNames.push('现代研究');
     var slides = ['<div class="interp-slide">' + hu + '</div>', '<div class="interp-slide"><div class="hu-card liu-card"><div class="hu-head"><span class="hu-avatar liu">刘</span><div class="hu-person"><div class="hu-title">刘渡舟解读</div><div class="hu-sub">《伤寒论诠解》· 公开注解节选</div></div><span class="hu-tag">节选</span></div><div class="hu-text">' + esc(l.summary) + '</div><div class="hu-foot"><span>第 ' + id + ' 条 · 保留原注观点</span><a href="' + esc(l.source) + '" target="_blank" rel="noopener noreferrer">查看公开出处 ↗</a></div></div></div>'];
     if (medicine) slides.push('<div class="interp-slide">' + medicine + '</div>');
+    if (evidence) slides.push('<div class="interp-slide">' + evidence + '</div>');
     var h = '<section class="interp-carousel" id="interp-carousel" aria-label="条文多维解读，左右滑动切换"><div class="interp-top"><b>条文解读</b><span id="interp-count">1 / ' + slides.length + ' · 胡希恕</span></div>';
     h += '<div class="interp-viewport"><div class="interp-track" id="interp-track">' + slides.join('') + '</div></div>';
     h += '<div class="interp-nav"><button id="interp-prev" aria-label="上一个解读维度" onclick="ArticleStudy.slide(-1)">‹ 胡希恕</button><div class="interp-dots">' + slides.map(function (_, i) { return '<i class="' + (i === 0 ? 'on' : '') + '"></i>'; }).join('') + '</div><button id="interp-next" aria-label="下一个解读维度" onclick="ArticleStudy.slide(1)">刘渡舟 ›</button></div><div class="interp-help">在此卡片内左右滑动切换；上下滚动仍可正常阅读。</div></section>';
@@ -178,7 +220,10 @@
   function afterRender() {
     bindCarousel();
     requestAnimationFrame(syncCarouselHeight);
-    document.querySelectorAll('.fm-note').forEach(function (el) { el.addEventListener('toggle', syncCarouselHeight); });
+    document.querySelectorAll('.fm-note,.ce-details').forEach(function (el) { el.addEventListener('toggle', syncCarouselHeight); });
+    document.querySelectorAll('[data-clinical-slide]').forEach(function (el) {
+      el.addEventListener('click', function () { setSlide(parseInt(el.getAttribute('data-clinical-slide'), 10)); });
+    });
     document.querySelectorAll('.term-mark').forEach(function (el) {
       el.addEventListener('click', function () { openTerm(parseInt(el.getAttribute('data-article'), 10), el.getAttribute('data-term')); });
     });
@@ -210,6 +255,7 @@
     therapyOf: therapyOf, therapyDef: therapyDef, therapyBadge: therapyBadge, therapyCard: therapyCard,
     annotatedText: annotatedText, termCount: termCount, openTerm: openTerm, closeTerm: closeTerm,
     commentaryCard: commentaryCard, afterRender: afterRender, mapOverview: mapOverview, mapDetail: mapDetail,
-    slide: slide, primaryChain: primaryChain, transition: transition
+    slide: slide, primaryChain: primaryChain, transition: transition,
+    clinicalEvidenceFormulaCard: clinicalEvidenceFormulaCard, clinicalEvidenceArticleCard: clinicalEvidenceArticleCard
   };
 })();

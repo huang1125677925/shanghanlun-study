@@ -14,8 +14,7 @@ def load_js_object(path, prefix):
     m = re.search(prefix + r'\s*=\s*', text)
     assert m, path
     start = text.index('{', m.end())
-    end = text.rindex('}')
-    return json.loads(text[start:end + 1])
+    return json.JSONDecoder().raw_decode(text[start:])[0]
 
 # --- 伤寒论 / 中药学 data.js ---
 for path in [WWW / 'data.js', ANDROID / 'data.js']:
@@ -168,10 +167,28 @@ assert article_therapies['96']['primary'] == 'he'
 assert article_therapies['398']['primary'] == 'rule'
 print('Therapy study passed: 13 methods, 398 summaries, multi-method filtering and representative rules.')
 
+# --- 现代临床证据地图：初筛36方，反向核验保留23方，逐项保留样本、结果、局限与来源 ---
+ce = load_js_object(WWW / 'clinical_evidence_data.js', r'window\.CLINICAL_EVIDENCE(?=\s*=)')
+ce_text = (WWW / 'clinical_evidence_data.js').read_text(encoding='utf-8')
+ce_meta = json.loads(re.search(r'window\.CLINICAL_EVIDENCE_META\s*=\s*(\{.*?\});', ce_text, re.S).group(1))
+assert ce_meta['formulaCount'] == 23 and ce_meta['reviewedAt'] == '2026-12-25'
+ce_map = json.loads(re.search(r'window\.CLINICAL_EVIDENCE_FORMULA_IDS\s*=\s*(\{.*?\});', ce_text, re.S).group(1))
+assert set(ce_map) == set(ce) and len(ce) == 23
+assert len(set(ce_map.values())) == 23 and all(0 <= int(v) < len(data['formulas']) for v in ce_map.values())
+assert len(ce) == 23 and all(0 <= int(k) < len(data['formulas']) for k in ce)
+for fid, item in ce.items():
+    assert item['level'] and item['summary'] and item['application'] and item['tags'], fid
+    assert item['studies'], fid
+    for study in item['studies']:
+        for field in ('type', 'title', 'sample', 'result', 'limitation', 'citation', 'url'):
+            assert study.get(field), (fid, field)
+        assert study['url'].startswith('http'), (fid, study['url'])
+print(f'Clinical evidence passed: {len(ce)} formulas, {sum(len(x["studies"]) for x in ce.values())} representative studies.')
+
 # --- app/www must be byte-identical to android/assets/www ---
 assets = ['index.html', 'style.css', 'app.js', 'data.js', 'jingluo_data.js',
           'jingluo_model.js', 'jingluo_ui.js', 'three.min.js', 'GLTFLoader.js', 'pulse_data.js', 'pulse_ui.js',
-          'article_study_data.js', 'article_study.js']
+          'article_study_data.js', 'article_study.js', 'clinical_evidence_data.js']
 for name in assets:
     a, b = WWW / name, ANDROID / name
     assert a.exists() and b.exists(), name
@@ -232,7 +249,7 @@ exact_mentions = {
 for aid, want in exact_mentions.items():
     got = article_pulses.get(str(aid), [])
     assert got == want, f"第{aid}条脉证识别不符: {got} != {want}"
-for aid in (53, 75, 186, 223, 271, 292, 298, 362, 368, 370, 391, 398):
+for aid in (53, 75, 186, 224, 271, 292, 298, 362, 368, 370, 391, 398):
     assert str(aid) not in article_pulses, f"第{aid}条不应识别出具体28脉名"
 assert 'xu' not in article_pulses.get('30', []), "“大为虚”不应误作虚脉"
 assert 'shi' not in article_pulses.get('94', []), "“一作尺脉实”异文不应计入"
