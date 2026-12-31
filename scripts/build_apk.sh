@@ -33,15 +33,21 @@ if command -v node >/dev/null 2>&1; then
   node --check app/www/app.js
   node --check app/www/article_study.js
   node --check app/www/clinical_evidence_data.js
+  node --check app/www/diagnosis_data.js
+  node --check app/www/diagnosis_engine.js
+  node --check app/www/diagnosis_ui.js
   node --check app/www/jingluo_ui.js
   node --check app/www/pulse_ui.js
   node --check app/www/mindmap_data.js
   node --check app/www/mindmap_ui.js
+  node scripts/test_diagnosis_engine.js
 fi
 cp app/www/index.html app/www/style.css app/www/app.js app/www/data.js \
    app/www/jingluo_data.js app/www/jingluo_model.js app/www/jingluo_ui.js \
    app/www/three.min.js app/www/GLTFLoader.js app/www/pulse_data.js app/www/pulse_ui.js \
-   app/www/article_study_data.js app/www/article_study.js app/www/clinical_evidence_data.js app/www/mindmap_data.js app/www/mindmap_ui.js android/assets/www/
+   app/www/article_study_data.js app/www/article_study.js app/www/clinical_evidence_data.js \
+   app/www/diagnosis_data.js app/www/diagnosis_engine.js app/www/diagnosis_ui.js \
+   app/www/mindmap_data.js app/www/mindmap_ui.js android/assets/www/
 python3 scripts/validate_data.py
 
 rm -rf "$WORK"

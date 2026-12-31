@@ -435,6 +435,10 @@
       (da.fangs.length ? '<div>' + da.fangs.map(function (n) { return '<span class="tag green">' + esc(n) + '</span>'; }).join('') + '</div>' : '<div class="small muted">读原文，试着说出它的辨证眼目</div>') + '</a>';
     h += huInline(did, 96);
 
+    var dxStats = window.Diagnosis ? Diagnosis.stats() : { patterns: 35, cases: 17 };
+    h += '<div class="sec-head"><h2>方证模拟辨证</h2><a href="#/diagnosis/cases">古籍医案 ›</a></div>' +
+      '<a class="jl-home-entry pulse-home-link" href="#/diagnosis"><span class="jl-home-3d">辨</span><span class="grow"><b>从症状组合回到条文方证</b><small>' + dxStats.patterns + ' 个核心方证 · ' + dxStats.cases + ' 则古籍医案 · 支持点 / 矛盾点 / 关键追问</small></span><em>›</em></a>';
+
     // 经络穴位入口（v4.0）
     var jlS = S.jingluo || { learn: {} }, jlLearned = 0;
     Object.keys(jlS.learn || {}).forEach(function (k) { if (jlS.learn[k] > 0) jlLearned++; });
@@ -1170,14 +1174,16 @@
       '<li><b>认经络穴位</b>　底部点「经络」进入：3D 人体可拖动旋转、双指缩放、点选穴位；可按十四经筛选，或用「经穴速查」按穴名/编码/特定穴标签查找；每穴附国标定位、《针灸大成》原文、学习状态与笔记。</li>' +
       '<li><b>学脉诊联条文</b>　底部点「脉诊」：先学诊脉 6 讲，再按六大类学二十八脉；每脉附指下要素、主病学习、机理、诊察技巧和类脉鉴别。条文原文卡下方与方剂同行的脉象标签可直接点入对应脉象卡。</li>' +
       '<li><b>解读可一键开关</b>　「我的 → 设置 → 显示名家解读」是全站总开关：关闭后条文、对比、搜索、体系、背诵与测验等页面不再显示胡希恕、刘渡舟及方药解读，再开启即恢复。</li>' +
+      '<li><b>做方证模拟鉴别</b>　底部点「辨证」：输入自然语言或逐项选择症状，系统按主证、旁证和矛盾项给出可解释候选，并生成关键追问；结果可跳转对应条文、方剂和古籍医案。它只用于学习，不输出疾病诊断或用药概率；危险表现会停止排序。</li>' +
       '<li><b>练错题</b>　错题会自动进错题本，做对一次才移出。隔几天回看一次。</li>' +
       '</ol></div>' +
-      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、脉诊、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
+      '<div class="card"><div class="card-title">数据与隐私</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">所有原文、方剂、脉诊、方证规则、医案、题目与三维经络模型都内置在应用中，可完全离线使用（无需联网加载 3D）。你的学习进度、笔记、错题和最近10条方证模拟历史只保存在本机（浏览器本地存储），不会上传到任何服务器；卸载应用或清除数据会丢失记录。</p></div>' +
       '<div class="card"><div class="card-title">经络模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">经络穴位模块为 v4.0 新增。国标定位据 GB/T 12346-2021《经穴名称与定位》（362 经穴，含印堂）；古籍原文据明·杨继洲《针灸大成》（公版古籍，WikiTCM 整理本转简体）；现代主治关键词参考《Chinese Acupuncture and Moxibustion》1999 经 TARA 整理；三维穴位坐标、经线与简化皮肤模型来自 Acu361（CC BY-SA 4.0），模型源自 Z-Anatomy（CC BY-SA 4.0）/ BodyParts3D（CC BY-SA 2.1 Japan）。3D 展示仅为学习示意，存在简化与近似。</p></div>' +
       '<div class="card"><div class="card-title">脉诊模块与数据来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">脉诊操作要点参照现行 GB/T 40665.4—2021《中医四诊操作规范 第4部分：切诊》作学习性编排；二十八脉与类脉内容结合《脉经》《濒湖脉学》等传统文献整理。条文索引覆盖当前 398 条中 150 条含“脉”原文，按原文语境统一识别单脉与相兼脉，并排除否定句、校注异文与非脉名用字；未直接出现的脉名会明确标注，不以其他条文冒充引用。</p></div>' +
       '<div class="card"><div class="card-title">条文学习增强与资料口径</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">条文类型、治法分类与 34 条主题脉络是学习整理，不代替原书篇次。治法总结依据本条原文、方剂功效与方证作学习归纳，标明主治法、兼涉治法及依据，不冒充原注；无具体治法者明确标为「辨证 · 未立法」。脉络参考刘渡舟《伤寒论十四讲》“条文组织排列的意义”；刘渡舟解读为《伤寒论诠解》公开注解短节选，逐条附来源。方药页优先节选同书方解，药物作用另按应用内本草作学习归纳，并明确区分节选与归纳；药症对应只限本条实际出现的症状，不把全方功效等同于单味药相加。术语注释参考高校医古文讲解、医院名医工作室资料及《注解伤寒论》，异义需结合原注与上下文复核。</p></div>' +
+      '<div class="card"><div class="card-title">方证模拟与医案来源</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">v5.14 新增35个核心方证和17则古籍医案。规则以应用内《伤寒论》原文为主，主证、旁证与矛盾项均为学习性整理，不是经过临床验证的诊断模型。医案摘选自宋·许叔微《伤寒九十论》及曹颖甫、姜佐景《经方实验录》公开文本，保留出处与鉴别眼目；刘渡舟、胡希恕现代著作只列书目与阅读用途，不批量复制版权正文。详细规则见「辨证 → 规则」。</p></div>' +
       '<div class="card"><div class="card-title">原文底本与说明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">原文以明·赵开美翻刻宋本《伤寒论》为底本整理，共 398 条、113 方（含禹余粮丸佚方）。为便于阅读，古文句读略作统一，个别异体字、注文做了规范化处理。「初学者导读」与「方剂提要」为面向初学者的学习性归纳，非临床诊疗指南。</p></div>' +
-      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。脉诊不得据单一脉名自我诊断、预测疾病或选方；明显不适、胸痛、晕厥、持续心悸或其他急重症表现应及时就医。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
+      '<div class="card" style="border-color:rgba(156,47,36,.3)"><div class="card-title">重要声明</div><p style="margin:0;font-size:13.5px;line-height:1.85;color:var(--ink2)">本应用仅用于中医经典学习与知识整理，不构成任何医疗建议或处方推荐。方证匹配不是疾病诊断、疗效预测或个体化处方，不得据此自行抓药、停药或延误就医；脉诊不得据单一脉名自我诊断、预测疾病或选方；明显不适、胸痛、晕厥、持续心悸或其他急重症表现应及时就医。<b style="color:var(--red)">请勿自行照方抓药或尝试原文中的峻汗、峻下、催吐等治法；针灸模块中的古籍针刺深度、留针呼吸与灸壮数仅作文献阅读，严禁依此自行针刺、艾灸、放血或按压眼球及颈部重要部位</b>；3D 模型与经穴位置仅为示意，不能替代国家标准定位和执业医师取穴。如有健康问题，请及时就医并在执业中医师指导下辨证论治。</p></div>';
   }
 
   /* =====================================================
@@ -1842,7 +1848,7 @@
       '<div class="row" style="margin:12px 0 10px"><div class="grow"><div style="font-size:14px">计划开始日期</div><div class="small muted">用于计算当前第几天与每周日期</div></div><input class="set-input" type="date" value="' + S.start + '" onchange="App.setStart(this.value)"></div>' +
       '<button class="btn sm ghost" onclick="App.resetAll()">重置全部学习数据</button></div>';
 
-    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.13.0 · 经方临床证据版<br>新增核心经方现代临床证据地图：初筛36方，反向核验后保留23方、25条代表性研究。条文解读新增「现代研究」第四页，方药页可一键跳转；方剂详情在煎服法后同步显示研究人群、样本量、效应值、局限与原始来源。默认折叠研究详情，展开后可追溯证据；阴性结果、低质量证据及附子、麻黄、吴茱萸等安全提示一并保留。总有效率不等于治愈率，传统方证不机械换算成现代病名。<br>保留 v5.12 学习状态上移与治法总结紧凑排版、v5.11 背诵卡只从已学条文出题、v5.10 思维导图方证展开与全屏手势等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
+    h += '<div class="card"><div class="card-title">关于</div><div style="font-size:13px;line-height:1.8;color:var(--ink2)">《伤寒论修习》 v5.14.0 · 方证模拟辨证版<br>新增独立「辨证」模块：35个核心方证、17则古籍医案、8种方证书目。支持自然语言症状识别、逐项选择、主证与旁证排序、矛盾项提示和关键追问；每个候选可回到条文、方剂与医案来源。胸痛、呼吸困难、神昏、剧烈腹痛、呕血便血等危险表现会停止排序。最近10条模拟记录仅存本机。<br>保留 v5.13 的23方、25条现代临床证据地图，以及 v5.12 学习状态上移、v5.11 已学条文背诵、v5.10 思维导图等全部功能。<br><span class="faint">仅供中医经典学习使用，不构成医疗建议；方药须遵执业中医师指导。</span></div></div>';
     return h;
   }
 
@@ -1920,6 +1926,10 @@
       else if (parts[1] === 'cloze') { html = viewCloze(); }
       else html = viewQuizHub();
     }
+    else if (root === 'diagnosis') {
+      if (window.Diagnosis) { var diagnosisView = Diagnosis.view(parts, qs); html = diagnosisView.html; tab = 'diagnosis'; }
+      else { html = '<div class="empty"><b>方证模块未加载</b><a href="#/home">返回首页</a></div>'; tab = 'diagnosis'; }
+    }
     else if (root === 'meridian') {
       if (window.Jingluo) {
         meridianView = Jingluo.view(parts, qs);
@@ -1989,6 +1999,7 @@
     var parts = raw.split('?')[0].split('/').filter(function (x) { return x !== ''; });
     if (parts[0] === 'read' && parts[1] === 'mindmap' && window.MindMapUI) { MindMapUI.rerender(); return; }
     if (parts[0] === 'pulse' && window.Pulse) { Pulse.rerender(); return; }
+    if (parts[0] === 'diagnosis' && window.Diagnosis) { Diagnosis.rerender(); return; }
     if (parts[0] === 'meridian' && window.Jingluo && Jingluo.rerenderInPlace) {
       Jingluo.rerenderInPlace();
       return;

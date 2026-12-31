@@ -3,6 +3,7 @@
 import base64
 import json
 import re
+import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -185,10 +186,42 @@ for fid, item in ce.items():
         assert study['url'].startswith('http'), (fid, study['url'])
 print(f'Clinical evidence passed: {len(ce)} formulas, {sum(len(x["studies"]) for x in ce.values())} representative studies.')
 
+# --- 方证模拟辨证：词典、35方、17案、来源与真实路由ID ---
+dx_path = str(WWW / 'diagnosis_data.js')
+dx_script = 'global.window=global;require(' + json.dumps(dx_path) + ');process.stdout.write(JSON.stringify(global.DIAGNOSIS_DATA))'
+dx = json.loads(subprocess.check_output(['node', '-e', dx_script], text=True))
+symptom_ids = set(dx['symptoms'])
+redflag_ids = set(dx['redFlags'])
+pattern_ids = {p['id'] for p in dx['patterns']}
+case_ids = {c['id'] for c in dx['cases']}
+assert len(dx['patterns']) == dx['meta']['patternCount'] == 35
+assert len(dx['cases']) == dx['meta']['caseCount'] == 17
+assert len(pattern_ids) == 35 and len(case_ids) == 17
+for p in dx['patterns']:
+    f = data['formulas'][p['formulaId']]
+    assert f['name'] == p['name'], (p['id'], f['name'], p['name'])
+    assert p['anchors'] and p['summary'] and p['articles'], p['id']
+    assert set(p['anchors']) <= symptom_ids, p['id']
+    assert set(p.get('supports', [])) <= symptom_ids, p['id']
+    assert set(p.get('exclude', [])) <= symptom_ids, p['id']
+    assert set(p.get('cases', [])) <= case_ids, p['id']
+    assert all(1 <= aid <= 398 for aid in p['articles']), p['id']
+for c in dx['cases']:
+    assert data['formulas'][c['formulaId']]['name'], c['id']
+    assert c['book'] and c['chapter'] and c['summary'] and c['lesson'] and c['url'].startswith('http'), c['id']
+    assert set(c['symptoms']) <= symptom_ids, c['id']
+    assert all(1 <= aid <= 398 for aid in c['articles']), c['id']
+for b in dx['books']:
+    assert b['title'] and b['author'] and b['usage'] and b['url'].startswith('http'), b['title']
+for s in dx['symptoms'].values():
+    assert s['cat'] in {c['id'] for c in dx['categories']} and s['q'] and s['aliases'], s['label']
+print(f'Diagnosis dataset passed: {len(dx["patterns"])} patterns, {len(dx["cases"])} public-domain cases, {len(dx["books"])} books, {len(symptom_ids)} symptoms, {len(redflag_ids)} red flags.')
+
 # --- app/www must be byte-identical to android/assets/www ---
 assets = ['index.html', 'style.css', 'app.js', 'data.js', 'jingluo_data.js',
           'jingluo_model.js', 'jingluo_ui.js', 'three.min.js', 'GLTFLoader.js', 'pulse_data.js', 'pulse_ui.js',
-          'article_study_data.js', 'article_study.js', 'clinical_evidence_data.js']
+          'article_study_data.js', 'article_study.js', 'clinical_evidence_data.js',
+          'diagnosis_data.js', 'diagnosis_engine.js', 'diagnosis_ui.js']
 for name in assets:
     a, b = WWW / name, ANDROID / name
     assert a.exists() and b.exists(), name
